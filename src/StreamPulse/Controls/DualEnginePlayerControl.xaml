@@ -1,0 +1,84 @@
+<UserControl x:Class="StreamPulse.Controls.DualEnginePlayerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+             xmlns:local="clr-namespace:StreamPulse.Controls"
+             Background="#070B14">
+    <Grid ClipToBounds="True">
+        <!-- 1. Native WPF MediaElement (Primary Engine) -->
+        <MediaElement x:Name="NativePlayer"
+                      LoadedBehavior="Manual"
+                      UnloadedBehavior="Stop"
+                      Stretch="Uniform"
+                      Visibility="Collapsed"
+                      MediaOpened="NativePlayer_MediaOpened"
+                      MediaFailed="NativePlayer_MediaFailed"
+                      MediaEnded="NativePlayer_MediaEnded"
+                      BufferingStarted="NativePlayer_BufferingStarted"
+                      BufferingEnded="NativePlayer_BufferingEnded" />
+
+        <!-- 2. LibVLC VideoView (Automatic Fallback & HLS/RTMP/TS Engine) -->
+        <!-- Note: LibVLCSharp VideoView uses HWND airspace; overlays inside VideoView.Content render above video! -->
+        <vlc:VideoView x:Name="VlcVideoView" Visibility="Visible">
+            <Grid Background="Transparent">
+                <!-- Idle / Placeholder Overlay -->
+                <Border x:Name="IdleOverlay" Background="#090D16" Visibility="Visible">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0.85">
+                        <TextBlock Text="📺" FontSize="42" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="IdleTitleText" Text="Select a TV or Radio Channel"
+                                   Foreground="#E2E8F0" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Supports M3U / M3U8 / HLS / MP3 / AAC / YouTube Live + Auto LibVLC Fallback"
+                                   Foreground="#64748B" FontSize="11.5" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Radio Station Mode Overlay (Animated Equalizer + Song Metadata + Station Logo) -->
+                <Border x:Name="RadioOverlay" Visibility="Collapsed">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#0B1120" Offset="0"/>
+                            <GradientStop Color="#1E1B4B" Offset="0.55"/>
+                            <GradientStop Color="#0F172A" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
+                        <Border Width="88" Height="88" CornerRadius="44" Background="#1E293B"
+                                BorderBrush="#38BDF8" BorderThickness="2" HorizontalAlignment="Center" Margin="0,0,0,14">
+                            <Grid>
+                                <TextBlock x:Name="RadioInitialsText" Text="FM" FontSize="28" FontWeight="Bold"
+                                           Foreground="#38BDF8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Image x:Name="RadioLogoImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Background="#1D4ED8" CornerRadius="10" Padding="10,3" HorizontalAlignment="Center" Margin="0,0,0,8">
+                            <TextBlock Text="LIVE INTERNET RADIO" Foreground="White" FontSize="10" FontWeight="Bold" />
+                        </Border>
+
+                        <TextBlock x:Name="RadioStationTitle" Text="Radio Station" Foreground="White"
+                                   FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" TextAlignment="Center"/>
+
+                        <TextBlock x:Name="RadioNowPlayingText" Text="Streaming Live Audio..."
+                                   Foreground="#38BDF8" FontSize="13" Margin="0,6,0,16"
+                                   HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="460" TextWrapping="Wrap"/>
+
+                        <local:RadioEqualizerControl x:Name="RadioEqualizer" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Buffering / Reconnecting / Engine Badge Top-Left -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,12,0,0" IsHitTestVisible="False">
+                    <Border x:Name="EngineBadge" Background="#AA0F172A" BorderBrush="#334155" BorderThickness="1"
+                            CornerRadius="6" Padding="8,3" Visibility="Collapsed">
+                        <TextBlock x:Name="EngineBadgeText" Text="LibVLC Engine" Foreground="#38BDF8" FontSize="10.5" FontWeight="SemiBold"/>
+                    </Border>
+
+                    <Border x:Name="StatusBanner" Background="#CC7C2D12" BorderBrush="#F97316" BorderThickness="1"
+                            CornerRadius="6" Padding="9,3" Margin="8,0,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="StatusBannerText" Text="Connecting..." Foreground="#FFEDD5" FontSize="11" FontWeight="SemiBold"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </vlc:VideoView>
+    </Grid>
+</UserControl>
