@@ -1,14 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
-using StreamPulse.Controls;
+using System.Windows.Threading;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
-using Image = System.Windows.Controls.Image;
 using LinearGradientBrush = System.Windows.Media.LinearGradientBrush;
 using Point = System.Windows.Point;
 using Rectangle = System.Windows.Shapes.Rectangle;
-using UserControl = System.Windows.Controls.UserControl;
-using System.Windows.Threading;
 
 namespace StreamPulse.Controls;
 
@@ -81,7 +78,6 @@ public class RadioEqualizerControl : Border
 
         for (int i = 0; i < _bars.Count; i++)
         {
-            // Center bars bounce higher for realistic audio spectrum aesthetic
             double centerWeight = 1.0 - Math.Abs((i - _bars.Count / 2.0) / (_bars.Count / 2.0)) * 0.45;
             double target = (12 + _rng.NextDouble() * 62) * centerWeight;
             double current = _bars[i].Height;
