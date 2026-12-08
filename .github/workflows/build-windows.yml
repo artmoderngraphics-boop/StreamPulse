@@ -1,0 +1,75 @@
+name: Build Windows EXE & Setup Installer
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build StreamPulse (Windows x64 Portable + Installer)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore NuGet Packages
+        run: dotnet restore src/StreamPulse/StreamPulse.csproj
+
+      - name: Publish Self-Contained Windows x64 App (Includes .NET 8 + LibVLC)
+        run: |
+          dotnet publish src/StreamPulse/StreamPulse.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishReadyToRun=true `
+            -o publish
+
+      - name: Package Portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Compress-Archive -Path "publish\*" -DestinationPath "artifacts\StreamPulse-Portable-win-x64.zip" -Force
+
+      - name: Build Windows Setup Installer (.exe) with Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "Installer\StreamPulseSetup.iss"
+
+      - name: Upload Portable ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamPulse-Portable-win-x64
+          path: artifacts/StreamPulse-Portable-win-x64.zip
+
+      - name: Upload Setup Installer (.exe) Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamPulse-Setup-Installer-win-x64
+          path: artifacts/StreamPulse-Setup-win-x64.exe
+
+      - name: Create GitHub Release (Automatic when pushing tag v* e.g. v1.0.0)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/StreamPulse-Portable-win-x64.zip
+            artifacts/StreamPulse-Setup-win-x64.exe
+          generate_release_notes: true
