@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
 using LinearGradientBrush = System.Windows.Media.LinearGradientBrush;
+using Orientation = System.Windows.Controls.Orientation;
 using Point = System.Windows.Point;
 using Rectangle = System.Windows.Shapes.Rectangle;
 
@@ -22,8 +23,8 @@ public class RadioEqualizerControl : Border
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
             Height = 76
         };
 
@@ -37,7 +38,7 @@ public class RadioEqualizerControl : Border
                 RadiusX = 3,
                 RadiusY = 3,
                 Margin = new Thickness(2.5, 0, 2.5, 0),
-                VerticalAlignment = VerticalAlignment.Bottom,
+                VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
                 Fill = new LinearGradientBrush(
                     Color.FromRgb(56, 189, 248),
                     Color.FromRgb(129, 140, 248),
