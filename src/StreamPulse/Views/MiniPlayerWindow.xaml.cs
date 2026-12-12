@@ -107,7 +107,7 @@ public partial class MiniPlayerWindow : Window
 
             UpdateHeaderTitle(channel.Name);
             _settings.LastMiniChannelId = channel.Id;
-            await MiniPlayerEngine.PlayChannelAsync(channel, forceVlc: true);
+            await MiniPlayerEngine.PlayChannelAsync(channel, true);
         }
         catch (Exception ex)
         {
