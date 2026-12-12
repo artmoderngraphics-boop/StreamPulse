@@ -45,7 +45,7 @@ public class AppSettings
     public int MainVolume { get; set; } = 80;
     public int MiniVolume { get; set; } = 50;
     public bool MainMuted { get; set; } = false;
-    public bool MiniMuted { get; set; } = false;
+    public bool MiniMuted { get; set; } = true;
 
     public double MiniWindowLeft { get; set; } = double.NaN;
     public double MiniWindowTop { get; set; } = double.NaN;

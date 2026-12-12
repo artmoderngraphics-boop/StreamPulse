@@ -148,12 +148,12 @@ public partial class DualEnginePlayerControl : UserControl
             try
             {
                 NativePlayer.IsMuted = _isMuted;
-                NativePlayer.Volume = _volume / 100.0;
+                NativePlayer.Volume = _isMuted ? 0.0 : (_volume / 100.0);
 
                 if (_vlcPlayer != null)
                 {
                     _vlcPlayer.Mute = _isMuted;
-                    _vlcPlayer.Volume = _volume;
+                    _vlcPlayer.Volume = _isMuted ? 0 : _volume;
                 }
             }
             catch { }
@@ -468,10 +468,16 @@ public partial class DualEnginePlayerControl : UserControl
 
     private void VlcPlayer_Playing(object? sender, EventArgs e)
     {
-        Dispatcher.InvokeAsync(() =>
+        Dispatcher.InvokeAsync(async () =>
         {
             _reconnectAttempts = 0;
             HideBanner();
+
+            // Re-enforce independent audio volume & mute once LibVLC creates its DirectSound audio stream!
+            ApplyVolumeToEngines();
+            await Task.Delay(250);
+            ApplyVolumeToEngines();
+
             if (_currentChannel?.IsRadio == true)
             {
                 RadioEqualizer.SetPlaying(true);

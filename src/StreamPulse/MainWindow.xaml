@@ -42,31 +42,16 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Quick URL / M3U / YouTube Paste Bar -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBox x:Name="QuickUrlInput" Width="290" Style="{StaticResource ModernTextBoxStyle}"
-                             ToolTip="Paste M3U/M3U8 link, Direct Stream URL, or YouTube Live link &amp; click Load URL"
-                             Margin="0,0,6,0"/>
-                    <Button Content="▶ Load URL" Style="{StaticResource PrimaryButtonStyle}"
-                            Margin="0,0,10,0" Click="QuickPlayUrl_Click"/>
-                </StackPanel>
-
-                <!-- Feature Action Buttons -->
+                <!-- Clean Top Bar: ONLY Schedule, EPG, Mini TV & Settings -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="+ Import M3U" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
-                            ToolTip="Import M3U/M3U8 Files or Manage Playlists" Click="OpenPlaylistManager_Click"/>
-                    <Button Content="📅 Schedule" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="📅 Schedule" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0"
                             ToolTip="Daily / Weekly / One-Time Auto-Play Scheduler" Click="OpenScheduler_Click"/>
-                    <Button Content="📖 EPG" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="📖 EPG" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0"
                             ToolTip="TV Program Schedule (XMLTV)" Click="OpenEpgGuide_Click"/>
-                    <Button Content="⧉ Mini TV" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="⧉ Mini TV" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0"
                             ToolTip="Open Floating Second TV Window (Top-Right)" Click="ToggleMiniPlayer_Click"/>
-                    <Button Content="🗑 Clear Playlist" Style="{StaticResource DangerButtonStyle}" Padding="10,6" Margin="0,0,6,0"
-                            ToolTip="Clear All Channels &amp; Playlists Immediately" Click="QuickClearPlaylist_Click"/>
-                    <Button x:Name="ThemeToggleBtn" Content="☀ Light" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
-                            ToolTip="Switch Dark / Light Theme" Click="ToggleTheme_Click"/>
-                    <Button Content="⚙" Style="{StaticResource SecondaryButtonStyle}"
-                            ToolTip="Engine, VLC Fallback &amp; App Settings" Click="OpenSettings_Click"/>
+                    <Button Content="⚙ Settings" Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="Import M3U, Load URL, Clear Playlist, Theme &amp; VLC Settings" Click="OpenSettings_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

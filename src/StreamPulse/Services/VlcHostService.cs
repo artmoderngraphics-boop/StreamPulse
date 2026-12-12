@@ -31,7 +31,12 @@ public static class VlcHostService
             try
             {
                 EnsureCore();
+                // Use DirectSound ("--aout=directsound") instead of mmdevice WASAPI!
+                // On Windows, VLC's default mmdevice binds both players to the same Windows Process Audio Session,
+                // causing Volume/Mute on one player to change the other! DirectSound gives each player its own
+                // 100% independent per-buffer volume & mute control!
                 _mainLibVlc = new LibVLC(
+                    "--aout=directsound",
                     "--network-caching=1800",
                     "--live-caching=1800",
                     "--http-reconnect",
@@ -50,8 +55,7 @@ public static class VlcHostService
 
     /// <summary>
     /// Separate dedicated LibVLC instance for the Floating Mini TV (PiP).
-    /// Using a separate instance with software/safe D3D decoding prevents dual-GPU DXVA
-    /// driver crashes when two HD live streams play simultaneously!
+    /// Uses DirectSound for 100% independent audio volume/mute + software decoding for zero GPU crash!
     /// </summary>
     public static LibVLC? GetMiniLibVlc()
     {
@@ -64,6 +68,7 @@ public static class VlcHostService
             {
                 EnsureCore();
                 _miniLibVlc = new LibVLC(
+                    "--aout=directsound",
                     "--avcodec-hw=none",
                     "--network-caching=2000",
                     "--live-caching=2000",

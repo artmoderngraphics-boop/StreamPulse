@@ -107,7 +107,7 @@ public partial class MiniPlayerWindow : Window
 
             UpdateHeaderTitle(channel.Name);
             _settings.LastMiniChannelId = channel.Id;
-            await MiniPlayerEngine.PlayChannelAsync(channel, true);
+            await MiniPlayerEngine.PlayChannelAsync(channel, forceVlcOverride: true);
         }
         catch (Exception ex)
         {
@@ -209,8 +209,15 @@ public partial class MiniPlayerWindow : Window
     {
         if (!_isReady || MiniPlayerEngine == null) return;
         int vol = (int)Math.Round(e.NewValue);
-        MiniPlayerEngine.Volume = vol;
         _settings.MiniVolume = vol;
+        if (vol > 0 && MiniPlayerEngine.IsMuted)
+        {
+            MiniPlayerEngine.IsMuted = false;
+            _settings.MiniMuted = false;
+            UpdateMuteIcon();
+            UpdateHeaderTitle();
+        }
+        MiniPlayerEngine.Volume = vol;
     }
 
     private void MuteMiniBtn_Click(object sender, RoutedEventArgs e)

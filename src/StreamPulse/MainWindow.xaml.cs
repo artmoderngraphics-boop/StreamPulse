@@ -57,7 +57,6 @@ public partial class MainWindow : Window
         _schedules = new ObservableCollection<ScheduleEntry>(_state.Schedules);
 
         App.ApplyTheme(_state.Settings.IsDarkTheme);
-        UpdateThemeButtonLabel();
 
         _channelsView = CollectionViewSource.GetDefaultView(_channels);
         _channelsView.Filter = FilterChannelPredicate;
@@ -160,7 +159,7 @@ public partial class MainWindow : Window
     private void HideMenusSmoothly()
     {
         if (KeepPanelsOpenBtn.IsChecked == true) return;
-        if (GroupFilterCombo.IsDropDownOpen || SearchBox.IsKeyboardFocusWithin || QuickUrlInput.IsKeyboardFocusWithin)
+        if (GroupFilterCombo.IsDropDownOpen || SearchBox.IsKeyboardFocusWithin)
             return;
 
         _panelSlideTarget = 0.0;
@@ -630,48 +629,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void QuickPlayUrl_Click(object sender, RoutedEventArgs e)
-    {
-        var url = QuickUrlInput.Text.Trim();
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            OpenPlaylistManager_Click(sender, e);
-            return;
-        }
-
-        try
-        {
-            NowPlayingSubText.Text = "Loading URL...";
-            var src = new PlaylistSource
-            {
-                Name = YouTubeStreamResolver.IsYouTubeUrl(url) ? "YouTube Live" : "Web Playlist",
-                SourcePathOrUrl = url,
-                IsWebUrl = true,
-                AutoRefresh = true
-            };
-
-            var parsed = await _m3uParser.ParseFromUrlAsync(url, src.Id);
-            if (parsed.Channels.Count == 0)
-            {
-                MessageBox.Show("No playable streams found at that link.", "Load URL", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
-            src.ChannelCount = parsed.Channels.Count;
-            _playlists.Add(src);
-            foreach (var ch in parsed.Channels)
-                _channels.Add(ch);
-
-            QuickUrlInput.Clear();
-            OnPlaylistsChanged(parsed.DiscoveredXmltvUrl);
-            await PlayOnMainAsync(parsed.Channels[0]);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Could not load stream/playlist URL:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
     private void QuickClearPlaylist_Click(object sender, RoutedEventArgs e)
     {
         if (_channels.Count == 0 && _playlists.Count == 0)
@@ -696,7 +653,7 @@ public partial class MainWindow : Window
             _playlists.Clear();
             OnPlaylistsChanged(null);
             NowPlayingChannelText.Text = "Playlist Cleared";
-            NowPlayingSubText.Text = "Click '+ Import M3U' or paste a URL above to load channels.";
+            NowPlayingSubText.Text = "Open '⚙ Settings' to import M3U files or paste a stream URL.";
             ShowMenusImmediately();
         }
     }
@@ -778,29 +735,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ToggleTheme_Click(object sender, RoutedEventArgs e)
-    {
-        _state.Settings.IsDarkTheme = !_state.Settings.IsDarkTheme;
-        App.ApplyTheme(_state.Settings.IsDarkTheme);
-        UpdateThemeButtonLabel();
-        SaveAllState();
-    }
-
-    private void UpdateThemeButtonLabel()
-    {
-        ThemeToggleBtn.Content = _state.Settings.IsDarkTheme ? "☀ Light" : "🌙 Dark";
-    }
-
     private void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
         _autoHideIdleTimer.Stop();
         ShowMenusImmediately();
-        var win = new SettingsWindow(_state.Settings) { Owner = this };
-        if (win.ShowDialog() == true)
+
+        var win = new SettingsWindow(
+            _state.Settings,
+            _playlists,
+            _channels,
+            _m3uParser,
+            OnPlaylistsChanged,
+            () => QuickClearPlaylist_Click(this, new RoutedEventArgs()),
+            ch => _ = PlayOnMainAsync(ch))
         {
-            ApplySettingsToEngines();
-            SaveAllState();
-        }
+            Owner = this
+        };
+
+        win.ShowDialog();
+        ApplySettingsToEngines();
+        SaveAllState();
     }
 
     private void ApplySettingsToEngines()
