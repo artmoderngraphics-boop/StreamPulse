@@ -4,21 +4,25 @@
         xmlns:controls="clr-namespace:StreamPulse.Controls"
         Title="StreamPulse TV &amp; Radio Studio"
         Width="1320" Height="800"
-        MinWidth="960" MinHeight="600"
+        MinWidth="900" MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource AppBgBrush}"
+        Background="#05080F"
         Foreground="{DynamicResource TextPrimaryBrush}"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave"
+        PreviewMouseMove="Window_PreviewMouseMove">
 
-    <Grid>
+    <Grid ClipToBounds="True" Background="#05080F">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TopToolbarRow" Height="56"/>
             <RowDefinition Height="*"/>
+            <RowDefinition x:Name="TransportBarRow" Height="64"/>
         </Grid.RowDefinitions>
 
-        <!-- ==================== TOP NAVIGATION & QUICK ACTIONS BAR ==================== -->
+        <!-- ==================== ROW 0: TOP NAVIGATION BAR (Slides Up & Auto-Hides when Playing) ==================== -->
         <Border x:Name="TopToolbarBorder" Grid.Row="0" Background="{DynamicResource SidebarBgBrush}"
-                BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,0,1" Padding="14,0">
+                BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,0,1" Padding="14,0" Panel.ZIndex="10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -34,32 +38,32 @@
                     </Border>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="StreamPulse" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Live TV • Internet Radio • Dual PiP" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="Live TV • Internet Radio • Auto-Slide Cinema UI" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Quick URL / M3U / YouTube Paste Bar -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBox x:Name="QuickUrlInput" Width="320" Style="{StaticResource ModernTextBoxStyle}"
-                             ToolTip="Paste M3U/M3U8 link, Direct Stream URL, or YouTube Live link &amp; click Quick Play"
+                    <TextBox x:Name="QuickUrlInput" Width="290" Style="{StaticResource ModernTextBoxStyle}"
+                             ToolTip="Paste M3U/M3U8 link, Direct Stream URL, or YouTube Live link &amp; click Load URL"
                              Margin="0,0,6,0"/>
-                    <Button Content="▶ Quick Load / Play" Style="{StaticResource PrimaryButtonStyle}"
-                            Margin="0,0,12,0" Click="QuickPlayUrl_Click"/>
+                    <Button Content="▶ Load URL" Style="{StaticResource PrimaryButtonStyle}"
+                            Margin="0,0,10,0" Click="QuickPlayUrl_Click"/>
                 </StackPanel>
 
                 <!-- Feature Action Buttons -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="📂 Playlists" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
-                            ToolTip="Import M3U/M3U8, Manage URLs, or Clear Playlists" Click="OpenPlaylistManager_Click"/>
-                    <Button Content="🗑 Clear List" Style="{StaticResource DangerButtonStyle}" Padding="10,6" Margin="0,0,6,0"
-                            ToolTip="Clear All Channels &amp; Playlists Immediately" Click="QuickClearPlaylist_Click"/>
-                    <Button Content="📅 Scheduler" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="+ Import M3U" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                            ToolTip="Import M3U/M3U8 Files or Manage Playlists" Click="OpenPlaylistManager_Click"/>
+                    <Button Content="📅 Schedule" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
                             ToolTip="Daily / Weekly / One-Time Auto-Play Scheduler" Click="OpenScheduler_Click"/>
-                    <Button Content="📖 EPG Guide" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="📖 EPG" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
                             ToolTip="TV Program Schedule (XMLTV)" Click="OpenEpgGuide_Click"/>
-                    <Button Content="⧉ Mini TV (PiP)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="⧉ Mini TV" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
                             ToolTip="Open Floating Second TV Window (Top-Right)" Click="ToggleMiniPlayer_Click"/>
-                    <Button x:Name="ThemeToggleBtn" Content="☀ Theme" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                    <Button Content="🗑 Clear Playlist" Style="{StaticResource DangerButtonStyle}" Padding="10,6" Margin="0,0,6,0"
+                            ToolTip="Clear All Channels &amp; Playlists Immediately" Click="QuickClearPlaylist_Click"/>
+                    <Button x:Name="ThemeToggleBtn" Content="☀ Light" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
                             ToolTip="Switch Dark / Light Theme" Click="ToggleTheme_Click"/>
                     <Button Content="⚙" Style="{StaticResource SecondaryButtonStyle}"
                             ToolTip="Engine, VLC Fallback &amp; App Settings" Click="OpenSettings_Click"/>
@@ -67,18 +71,26 @@
             </Grid>
         </Border>
 
-        <!-- ==================== MAIN CONTENT AREA (SIDEBAR + VIDEO STAGE) ==================== -->
-        <Grid Grid.Row="1">
+        <!-- ==================== ROW 1: VIDEO STAGE + SLIDING RIGHT CHANNEL DRAWER ==================== -->
+        <Grid Grid.Row="1" ClipToBounds="True">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="SidebarColumn" Width="355"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="RightDrawerColumn" Width="345"/>
             </Grid.ColumnDefinitions>
 
-            <!-- LEFT SIDEBAR: Categories, Groups, Search & Channel List -->
-            <Border x:Name="SidebarBorder" Grid.Column="0" Background="{DynamicResource SidebarBgBrush}"
-                    BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,0,1,0" Padding="10">
+            <!-- MAIN VIDEO / RADIO STAGE (Expands to 100% Width & Height when Drawer Slides Away!) -->
+            <Grid Grid.Column="0" Background="#05080F">
+                <controls:DualEnginePlayerControl x:Name="MainPlayerEngine"/>
+            </Grid>
+
+            <!-- RIGHT CHANNEL LIBRARY DRAWER (Smoothly Slides In/Out from Right Edge!) -->
+            <Border x:Name="SidebarBorder" Grid.Column="1" Width="345"
+                    Background="{DynamicResource SidebarBgBrush}"
+                    BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="1,0,0,0" Padding="10"
+                    MouseEnter="DrawerOrBar_MouseEnter">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -86,17 +98,16 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Category Filter Tabs (All / Live TV / Radio / Favorites) -->
-                    <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,8">
-                        <RadioButton x:Name="TabAllBtn" Content="All" IsChecked="True" GroupName="CatTabs"
-                                     Checked="FilterTab_Changed" Margin="0,0,4,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <RadioButton x:Name="TabTvBtn" Content="📺 TV" GroupName="CatTabs"
-                                     Checked="FilterTab_Changed" Margin="0,0,4,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <RadioButton x:Name="TabRadioBtn" Content="📻 Radio" GroupName="CatTabs"
-                                     Checked="FilterTab_Changed" Margin="0,0,4,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <RadioButton x:Name="TabFavBtn" Content="★ Favs" GroupName="CatTabs"
-                                     Checked="FilterTab_Changed" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    </UniformGrid>
+                    <!-- Drawer Header + Pin Lock Button -->
+                    <Grid Grid.Row="0" Margin="2,0,2,8">
+                        <TextBlock Text="CHANNEL LIBRARY" FontSize="12.5" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <ToggleButton x:Name="KeepPanelsOpenBtn" Content="📌 Keep Open" HorizontalAlignment="Right"
+                                      Padding="7,2" FontSize="10.5" Cursor="Hand"
+                                      Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                      BorderBrush="{DynamicResource BorderBrushTheme}"
+                                      ToolTip="Pin menus open so they don't auto-hide while watching"/>
+                    </Grid>
 
                     <!-- Search Box -->
                     <Grid Grid.Row="1" Margin="0,0,0,8">
@@ -118,72 +129,77 @@
                         </TextBlock>
                     </Grid>
 
-                    <!-- Group Filter (All Groups / News / Sports / Movies / Country...) -->
-                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                    <!-- Category Filter Tabs (All / TV / Radio / Favs) -->
+                    <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,8">
+                        <RadioButton x:Name="TabAllBtn" Content="All" IsChecked="True" GroupName="CatTabs"
+                                     Checked="FilterTab_Changed" Margin="0,0,4,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <RadioButton x:Name="TabTvBtn" Content="📺 TV" GroupName="CatTabs"
+                                     Checked="FilterTab_Changed" Margin="0,0,4,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <RadioButton x:Name="TabRadioBtn" Content="📻 Radio" GroupName="CatTabs"
+                                     Checked="FilterTab_Changed" Margin="0,0,4,0" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <RadioButton x:Name="TabFavBtn" Content="★ Favs" GroupName="CatTabs"
+                                     Checked="FilterTab_Changed" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    </UniformGrid>
+
+                    <!-- Group Filter -->
+                    <Grid Grid.Row="3" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="Group:" VerticalAlignment="Center" Margin="0,0,8,0"
-                                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <ComboBox x:Name="GroupFilterCombo" Grid.Column="1" Height="28"
+                                   FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ComboBox x:Name="GroupFilterCombo" Grid.Column="1" Height="27"
                                   SelectionChanged="GroupFilterCombo_SelectionChanged"/>
                     </Grid>
 
                     <!-- Channel List -->
-                    <ListBox x:Name="ChannelListBox" Grid.Row="3" Background="Transparent" BorderThickness="0"
+                    <ListBox x:Name="ChannelListBox" Grid.Row="4" Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="ChannelListBox_SelectionChanged"
                              MouseDoubleClick="ChannelListBox_MouseDoubleClick">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                <Setter Property="Padding" Value="2"/>
+                                <Setter Property="Padding" Value="1"/>
                                 <Setter Property="Margin" Value="0,2"/>
                             </Style>
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushTheme}"
-                                        BorderThickness="1" CornerRadius="7" Padding="8,7">
+                                        BorderThickness="1" CornerRadius="6" Padding="8,6">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="38"/>
+                                            <ColumnDefinition Width="34"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- Channel Logo or Initials Badge -->
-                                        <Border Grid.Column="0" Width="34" Height="34" CornerRadius="6" Background="#0F172A">
+                                        <Border Grid.Column="0" Width="30" Height="30" CornerRadius="5" Background="#0F172A">
                                             <Grid>
                                                 <TextBlock Text="{Binding Initials}" Foreground="#38BDF8" FontWeight="Bold"
-                                                           FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                           FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 <Image Source="{Binding LogoUrl}" Stretch="Uniform"/>
                                             </Grid>
                                         </Border>
 
-                                        <!-- Channel Name + Group/Category -->
                                         <StackPanel Grid.Column="1" Margin="8,0,6,0" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5"
                                                        Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                <Border Background="#1D4ED8" CornerRadius="3" Padding="4,1" Margin="0,0,5,0">
-                                                    <TextBlock Text="{Binding CategoryBadge}" Foreground="White" FontSize="8.5" FontWeight="Bold"/>
-                                                </Border>
-                                                <TextBlock Text="{Binding Group}" FontSize="10.5"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
+                                            <TextBlock Text="{Binding Group}" FontSize="10.5"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
 
-                                        <!-- Quick Play Main / Play Mini PiP / Favorite Star -->
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="▶" ToolTip="Play on Main Screen" Padding="6,2" Margin="0,0,3,0"
+                                            <Button Content="▶" ToolTip="Play on Main TV" Padding="6,2" Margin="0,0,3,0"
                                                     Background="#0EA5E9" Foreground="White" BorderThickness="0" Cursor="Hand"
                                                     Tag="{Binding}" Click="PlayChannelMainBtn_Click"/>
-                                            <Button Content="⧉" ToolTip="Play in Mini Floating TV (PiP)" Padding="6,2" Margin="0,0,3,0"
+                                            <Button Content="⧉" ToolTip="Play in Floating Mini TV (Muted)" Padding="6,2" Margin="0,0,3,0"
                                                     Background="#334155" Foreground="White" BorderThickness="0" Cursor="Hand"
                                                     Tag="{Binding}" Click="PlayChannelMiniBtn_Click"/>
-                                            <Button Content="{Binding FavoriteStar}" ToolTip="Toggle Favorite" Padding="5,2"
-                                                    Background="Transparent" Foreground="#FACC15" FontSize="14" BorderThickness="0" Cursor="Hand"
+                                            <Button Content="{Binding FavoriteStar}" ToolTip="Toggle Favorite" Padding="4,1"
+                                                    Background="Transparent" Foreground="#FACC15" FontSize="13.5" BorderThickness="0" Cursor="Hand"
                                                     Tag="{Binding}" Click="ToggleFavoriteBtn_Click"/>
                                         </StackPanel>
                                     </Grid>
@@ -193,106 +209,75 @@
                     </ListBox>
 
                     <!-- Channel Count Footer -->
-                    <Border Grid.Row="4" Padding="4,6,4,0">
-                        <Grid>
-                            <TextBlock x:Name="ChannelCountText" Text="0 channels" FontSize="11.5"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                            <Button Content="+ Import M3U" HorizontalAlignment="Right" Padding="8,3"
-                                    Style="{StaticResource SecondaryButtonStyle}" Click="OpenPlaylistManager_Click"/>
-                        </Grid>
+                    <Border Grid.Row="5" Padding="2,6,2,0">
+                        <TextBlock x:Name="ChannelCountText" Text="0 channels" FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                     </Border>
                 </Grid>
             </Border>
-
-            <!-- RIGHT STAGE: Main Video/Radio Player + Transport Controls Bar -->
-            <Grid Grid.Column="1" Background="#05080F">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition x:Name="TransportBarRow" Height="66"/>
-                </Grid.RowDefinitions>
-
-                <!-- Video Surface (Double-click toggles Fullscreen while keeping Mini PiP visible on top!) -->
-                <Grid Grid.Row="0" MouseLeftButtonDown="VideoContainer_MouseLeftButtonDown">
-                    <controls:DualEnginePlayerControl x:Name="MainPlayerEngine"/>
-                </Grid>
-
-                <!-- Bottom Transport & Playback Control Bar -->
-                <Border x:Name="TransportBarBorder" Grid.Row="1" Background="{DynamicResource SidebarBgBrush}"
-                        BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,1,0,0" Padding="14,0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Prev / Stop / Next -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
-                            <Button Content="⏮" Width="34" Height="34" Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="Previous Channel (PageUp)" Margin="0,0,5,0" Click="PrevMainChannel_Click"/>
-                            <Button Content="⏹" Width="34" Height="34" Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="Stop Playback" Margin="0,0,5,0" Click="StopMainChannel_Click"/>
-                            <Button Content="⏭" Width="34" Height="34" Style="{StaticResource SecondaryButtonStyle}"
-                                    ToolTip="Next Channel (PageDown)" Click="NextMainChannel_Click"/>
-                        </StackPanel>
-
-                        <!-- Now Playing Channel Info & Live Metadata -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,12,0">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="NowPlayingChannelText" Text="Ready to Stream"
-                                           FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <Border x:Name="LiveEngineChip" Background="#1E293B" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="LiveEngineChipText" Text="Auto + VLC Fallback" FontSize="10" Foreground="#38BDF8"/>
-                                </Border>
-                            </StackPanel>
-                            <TextBlock x:Name="NowPlayingSubText" Text="Double-click channel to watch • Click ⧉ to open second channel in Floating Mini TV"
-                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                        </StackPanel>
-
-                        <!-- Independent Main Volume + Swap + VLC Fallback Buttons + Compact Mode + Fullscreen -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="MuteMainBtn" Content="🔊" Width="32" Height="32"
-                                    Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0"
-                                    ToolTip="Mute/Unmute Main Player (M)" Click="MuteMainBtn_Click"/>
-
-                            <Slider x:Name="MainVolumeSlider" Width="95" Minimum="0" Maximum="100" Value="80"
-                                    VerticalAlignment="Center" Margin="0,0,6,0"
-                                    ValueChanged="MainVolumeSlider_ValueChanged"/>
-
-                            <TextBlock x:Name="MainVolumeLabel" Text="80%" Width="34" VerticalAlignment="Center"
-                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0"/>
-
-                            <Button Content="⇄ Swap PiP" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
-                                    ToolTip="Swap Channels Between Main Player &amp; Mini Floating Player (S)"
-                                    Click="SwapMainAndMini_Click"/>
-
-                            <Button Content="⚡ Force VLC" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
-                                    ToolTip="Switch this stream to Embedded LibVLC Engine immediately (V)"
-                                    Click="ForceEmbeddedVlc_Click"/>
-
-                            <Button Content="🟠 Ext VLC" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
-                                    ToolTip="Open stream in External VLC Media Player if installed"
-                                    Click="OpenExternalVlc_Click"/>
-
-                            <ToggleButton x:Name="AlwaysOnTopToggle" Content="📌 Top" Padding="8,6" Margin="0,0,6,0"
-                                          Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-                                          BorderBrush="{DynamicResource BorderBrushTheme}"
-                                          ToolTip="Keep Main Window Always On Top"
-                                          Checked="AlwaysOnTopToggle_Changed" Unchecked="AlwaysOnTopToggle_Changed"/>
-
-                            <Button x:Name="CompactMiniModeBtn" Content="🗗 Mini Mode" Style="{StaticResource SecondaryButtonStyle}"
-                                    Margin="0,0,6,0" ToolTip="Toggle Compact Mini Mode for Main Window"
-                                    Click="ToggleCompactMainMode_Click"/>
-
-                            <Button x:Name="FullscreenBtn" Content="⛶ Fullscreen" Style="{StaticResource PrimaryButtonStyle}"
-                                    ToolTip="Fullscreen TV (F / F11) — Mini TV stays visible on top!"
-                                    Click="ToggleFullscreen_Click"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-            </Grid>
         </Grid>
+
+        <!-- ==================== ROW 2: BOTTOM TRANSPORT BAR (Slides Down & Auto-Hides when Playing) ==================== -->
+        <Border x:Name="TransportBarBorder" Grid.Row="2" Background="{DynamicResource SidebarBgBrush}"
+                BorderBrush="{DynamicResource BorderBrushTheme}" BorderThickness="0,1,0,0" Padding="14,0"
+                MouseEnter="DrawerOrBar_MouseEnter">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Now Playing Info -->
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="NowPlayingChannelText" Text="Ready to Stream"
+                                   FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <Border Background="#1E293B" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="LiveEngineChipText" Text="Auto + VLC Fallback" FontSize="10" Foreground="#38BDF8"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock x:Name="NowPlayingSubText" Text="Select a channel to play — menus will auto-slide out for cinema view!"
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <!-- Transport & Action Buttons (Matching Modern TV Studio Layout) -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="▶ Main Play" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0"
+                            ToolTip="Play Selected Channel on Main TV" Click="PlaySelectedMain_Click"/>
+
+                    <Button Content="⧉ Play Mini (Mute)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                            ToolTip="Play Selected Channel in Floating Mini TV (Starts Muted)"
+                            Click="PlaySelectedMiniMuted_Click"/>
+
+                    <Button x:Name="PauseMainBtn" Content="⏸ Pause" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                            Click="PauseMainChannel_Click"/>
+
+                    <Button Content="⏹ Stop" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                            Click="StopMainChannel_Click"/>
+
+                    <Button Content="⇄ Swap" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                            ToolTip="Swap Main TV &amp; Mini TV Channels (S)" Click="SwapMainAndMini_Click"/>
+
+                    <Button Content="⚡ VLC" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0"
+                            ToolTip="Force Switch to LibVLC Engine (V)" Click="ForceEmbeddedVlc_Click"/>
+
+                    <Button x:Name="MuteMainBtn" Content="🔊" Width="32" Height="30"
+                            Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,4,0"
+                            ToolTip="Mute/Unmute Main TV (M)" Click="MuteMainBtn_Click"/>
+
+                    <Slider x:Name="MainVolumeSlider" Width="90" Minimum="0" Maximum="100" Value="80"
+                            VerticalAlignment="Center" Margin="0,0,6,0"
+                            ValueChanged="MainVolumeSlider_ValueChanged"/>
+
+                    <TextBlock x:Name="MainVolumeLabel" Text="80%" Width="32" VerticalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0"/>
+
+                    <Button x:Name="FullscreenBtn" Content="⛶ Fullscreen" Style="{StaticResource PrimaryButtonStyle}"
+                            ToolTip="Fullscreen TV (F / F11)" Click="ToggleFullscreen_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

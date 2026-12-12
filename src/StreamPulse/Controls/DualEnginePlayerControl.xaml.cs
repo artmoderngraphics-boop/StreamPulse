@@ -1,11 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 using StreamPulse.Models;
 using StreamPulse.Services;
 using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+using Point = System.Windows.Point;
 
 namespace StreamPulse.Controls;
 
@@ -16,15 +18,19 @@ public partial class DualEnginePlayerControl : UserControl
     private readonly YouTubeStreamResolver _ytResolver = new();
     private readonly DispatcherTimer _nativeWatchdogTimer;
     private readonly DispatcherTimer _reconnectTimer;
+    private readonly DispatcherTimer _badgeHideTimer;
 
     private ChannelItem? _currentChannel;
     private string _resolvedUrl = string.Empty;
     private bool _usingVlc;
     private bool _isPlayingRequested;
+    private bool _isPaused;
     private int _reconnectAttempts;
     private int _volume = 80;
     private bool _isMuted;
+    private Point _lastMousePos;
 
+    public bool IsMiniInstance { get; set; } = false;
     public PlayerEnginePreference EnginePreference { get; set; } = PlayerEnginePreference.AutoWithVlcFallback;
     public bool AutoReconnect { get; set; } = true;
     public int ReconnectDelaySeconds { get; set; } = 4;
@@ -33,21 +39,32 @@ public partial class DualEnginePlayerControl : UserControl
 
     public ChannelItem? CurrentChannel => _currentChannel;
     public bool IsUsingVlc => _usingVlc;
-    public bool IsPlaying => _isPlayingRequested;
+    public bool IsPlaying => _isPlayingRequested && !_isPaused;
+    public bool IsPaused => _isPaused;
 
     public event EventHandler<string>? StatusChanged;
     public event EventHandler<string>? NowPlayingMetadataChanged;
     public event EventHandler<string>? EngineChanged;
+    public event EventHandler? UserInteracted;
+    public event EventHandler? SurfaceDoubleClicked;
+    public event EventHandler? PlaybackStartedSuccessfully;
 
     public DualEnginePlayerControl()
     {
         InitializeComponent();
 
-        _nativeWatchdogTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
+        _nativeWatchdogTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
         _nativeWatchdogTimer.Tick += NativeWatchdogTimer_Tick;
 
         _reconnectTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         _reconnectTimer.Tick += ReconnectTimer_Tick;
+
+        _badgeHideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        _badgeHideTimer.Tick += (_, _) =>
+        {
+            _badgeHideTimer.Stop();
+            EngineBadge.Visibility = Visibility.Collapsed;
+        };
 
         Loaded += OnLoaded;
     }
@@ -57,22 +74,51 @@ public partial class DualEnginePlayerControl : UserControl
         EnsureVlcPlayerInitialized();
     }
 
+    private void RootSurface_MouseActivity(object sender, MouseEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+        if (Math.Abs(pos.X - _lastMousePos.X) > 2 || Math.Abs(pos.Y - _lastMousePos.Y) > 2)
+        {
+            _lastMousePos = pos;
+            UserInteracted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void RootSurface_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        UserInteracted?.Invoke(this, EventArgs.Empty);
+        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
+        {
+            SurfaceDoubleClicked?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private bool EnsureVlcPlayerInitialized()
     {
         if (_vlcPlayer != null) return true;
 
-        var libVlc = VlcHostService.GetOrCreateLibVlc();
+        var libVlc = IsMiniInstance
+            ? VlcHostService.GetMiniLibVlc()
+            : VlcHostService.GetMainLibVlc();
+
         if (libVlc == null) return false;
 
-        _vlcPlayer = new MediaPlayer(libVlc);
-        _vlcPlayer.Playing += VlcPlayer_Playing;
-        _vlcPlayer.Buffering += VlcPlayer_Buffering;
-        _vlcPlayer.EncounteredError += VlcPlayer_EncounteredError;
-        _vlcPlayer.EndReached += VlcPlayer_EndReached;
+        try
+        {
+            _vlcPlayer = new MediaPlayer(libVlc);
+            _vlcPlayer.Playing += VlcPlayer_Playing;
+            _vlcPlayer.Buffering += VlcPlayer_Buffering;
+            _vlcPlayer.EncounteredError += VlcPlayer_EncounteredError;
+            _vlcPlayer.EndReached += VlcPlayer_EndReached;
 
-        VlcVideoView.MediaPlayer = _vlcPlayer;
-        ApplyVolumeToEngines();
-        return true;
+            VlcVideoView.MediaPlayer = _vlcPlayer;
+            ApplyVolumeToEngines();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public int Volume
@@ -99,14 +145,18 @@ public partial class DualEnginePlayerControl : UserControl
     {
         Dispatcher.InvokeAsync(() =>
         {
-            NativePlayer.IsMuted = _isMuted;
-            NativePlayer.Volume = _volume / 100.0;
-
-            if (_vlcPlayer != null)
+            try
             {
-                _vlcPlayer.Mute = _isMuted;
-                _vlcPlayer.Volume = _volume;
+                NativePlayer.IsMuted = _isMuted;
+                NativePlayer.Volume = _volume / 100.0;
+
+                if (_vlcPlayer != null)
+                {
+                    _vlcPlayer.Mute = _isMuted;
+                    _vlcPlayer.Volume = _volume;
+                }
             }
+            catch { }
         });
     }
 
@@ -116,6 +166,7 @@ public partial class DualEnginePlayerControl : UserControl
 
         _currentChannel = channel;
         _isPlayingRequested = true;
+        _isPaused = false;
         _reconnectAttempts = 0;
 
         IdleOverlay.Visibility = Visibility.Collapsed;
@@ -125,7 +176,6 @@ public partial class DualEnginePlayerControl : UserControl
 
         string urlToPlay = channel.StreamUrl.Trim();
 
-        // Resolve YouTube Live or Video URLs cleanly
         if (YouTubeStreamResolver.IsYouTubeUrl(urlToPlay))
         {
             ShowBanner("Resolving YouTube Live stream...");
@@ -140,7 +190,9 @@ public partial class DualEnginePlayerControl : UserControl
 
         _resolvedUrl = urlToPlay;
 
+        // Mini PiP uses dedicated software-decoded LibVLC directly for rock-solid dual playback
         bool shouldStartDirectlyWithVlc =
+            IsMiniInstance ||
             forceVlcOverride ||
             channel.ForceVlc ||
             EnginePreference == PlayerEnginePreference.LibVlcOnly ||
@@ -156,11 +208,28 @@ public partial class DualEnginePlayerControl : UserControl
         }
     }
 
+    public void TogglePause()
+    {
+        if (!_isPlayingRequested) return;
+        _isPaused = !_isPaused;
+
+        if (_usingVlc && _vlcPlayer != null)
+        {
+            _vlcPlayer.SetPause(_isPaused);
+        }
+        else
+        {
+            if (_isPaused) NativePlayer.Pause();
+            else NativePlayer.Play();
+        }
+
+        RadioEqualizer.SetPlaying(!_isPaused && _currentChannel?.IsRadio == true);
+        if (_isPaused) ShowBanner("Paused");
+        else HideBanner();
+    }
+
     private static bool RequiresLibVlcDirectly(string url)
     {
-        // Windows MediaElement often struggles with raw .m3u8, rtmp://, rtsp://, udp://, or .ts streams,
-        // whereas AutoWithVlcFallback tries Native for standard HTTP/MP4/MP3/WMA streams and switches
-        // to LibVLC immediately when needed or if Native fails.
         var lower = url.ToLowerInvariant();
         return lower.StartsWith("rtmp://") ||
                lower.StartsWith("rtsp://") ||
@@ -183,7 +252,6 @@ public partial class DualEnginePlayerControl : UserControl
             SetEngineBadge("Default Player");
             EngineChanged?.Invoke(this, "Default Player");
 
-            // Start 7-second watchdog: if stream hangs or fails silently, auto-fallback to LibVLC!
             _nativeWatchdogTimer.Stop();
             _nativeWatchdogTimer.Start();
         }
@@ -230,10 +298,11 @@ public partial class DualEnginePlayerControl : UserControl
         try
         {
             _currentVlcMedia?.Dispose();
-            var libVlc = VlcHostService.GetOrCreateLibVlc()!;
-            _currentVlcMedia = new Media(libVlc, new Uri(url));
+            var libVlc = IsMiniInstance
+                ? VlcHostService.GetMiniLibVlc()!
+                : VlcHostService.GetMainLibVlc()!;
 
-            // Listen to ICY / Now-Playing radio stream metadata!
+            _currentVlcMedia = new Media(libVlc, new Uri(url));
             _currentVlcMedia.MetaChanged += CurrentVlcMedia_MetaChanged;
 
             SetEngineBadge(isFallback ? "LibVLC (Fallback)" : "LibVLC Engine");
@@ -271,6 +340,7 @@ public partial class DualEnginePlayerControl : UserControl
     private void StopInternal(bool clearChannel)
     {
         _isPlayingRequested = false;
+        _isPaused = false;
         _nativeWatchdogTimer.Stop();
         _reconnectTimer.Stop();
 
@@ -310,7 +380,11 @@ public partial class DualEnginePlayerControl : UserControl
                 _currentVlcMedia.Dispose();
                 _currentVlcMedia = null;
             }
-            _vlcPlayer?.Stop();
+            if (_vlcPlayer != null && _vlcPlayer.IsPlaying)
+            {
+                // Run Stop on threadpool if needed to avoid UI deadlock on dual streams
+                _vlcPlayer.Stop();
+            }
         }
         catch { }
     }
@@ -353,7 +427,6 @@ public partial class DualEnginePlayerControl : UserControl
         }
     }
 
-    // ---------------- Native MediaElement Events ----------------
     private void NativePlayer_MediaOpened(object sender, RoutedEventArgs e)
     {
         _nativeWatchdogTimer.Stop();
@@ -367,6 +440,7 @@ public partial class DualEnginePlayerControl : UserControl
         }
 
         StatusChanged?.Invoke(this, $"Playing: {_currentChannel?.Name} (Default Player)");
+        PlaybackStartedSuccessfully?.Invoke(this, EventArgs.Empty);
     }
 
     private void NativePlayer_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
@@ -380,15 +454,8 @@ public partial class DualEnginePlayerControl : UserControl
             ScheduleAutoReconnect();
     }
 
-    private void NativePlayer_BufferingStarted(object sender, RoutedEventArgs e)
-    {
-        ShowBanner("Buffering...");
-    }
-
-    private void NativePlayer_BufferingEnded(object sender, RoutedEventArgs e)
-    {
-        HideBanner();
-    }
+    private void NativePlayer_BufferingStarted(object sender, RoutedEventArgs e) => ShowBanner("Buffering...");
+    private void NativePlayer_BufferingEnded(object sender, RoutedEventArgs e) => HideBanner();
 
     private void NativeWatchdogTimer_Tick(object? sender, EventArgs e)
     {
@@ -399,7 +466,6 @@ public partial class DualEnginePlayerControl : UserControl
         }
     }
 
-    // ---------------- LibVLC Events ----------------
     private void VlcPlayer_Playing(object? sender, EventArgs e)
     {
         Dispatcher.InvokeAsync(() =>
@@ -413,6 +479,7 @@ public partial class DualEnginePlayerControl : UserControl
                     RadioNowPlayingText.Text = "Live Radio Broadcast";
             }
             StatusChanged?.Invoke(this, $"Playing: {_currentChannel?.Name} (LibVLC)");
+            PlaybackStartedSuccessfully?.Invoke(this, EventArgs.Empty);
         });
     }
 
@@ -467,7 +534,6 @@ public partial class DualEnginePlayerControl : UserControl
         }
     }
 
-    // ---------------- Auto-Reconnect Logic ----------------
     private void ScheduleAutoReconnect()
     {
         if (!AutoReconnect || !_isPlayingRequested || _currentChannel == null)
@@ -500,8 +566,15 @@ public partial class DualEnginePlayerControl : UserControl
 
     private void SetEngineBadge(string text)
     {
+        if (IsMiniInstance)
+        {
+            EngineBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
         EngineBadgeText.Text = text;
         EngineBadge.Visibility = Visibility.Visible;
+        _badgeHideTimer.Stop();
+        _badgeHideTimer.Start();
     }
 
     private void ShowBanner(string message)

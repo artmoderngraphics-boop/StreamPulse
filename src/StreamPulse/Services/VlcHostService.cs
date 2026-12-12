@@ -6,23 +6,32 @@ namespace StreamPulse.Services;
 
 public static class VlcHostService
 {
-    private static LibVLC? _sharedLibVlc;
+    private static bool _coreInitialized;
+    private static LibVLC? _mainLibVlc;
+    private static LibVLC? _miniLibVlc;
     private static readonly object SyncLock = new();
+
     public static bool IsInitialized { get; private set; }
     public static string? InitError { get; private set; }
 
-    public static LibVLC? GetOrCreateLibVlc()
+    private static void EnsureCore()
     {
-        if (_sharedLibVlc != null) return _sharedLibVlc;
+        if (_coreInitialized) return;
+        Core.Initialize();
+        _coreInitialized = true;
+    }
+
+    public static LibVLC? GetMainLibVlc()
+    {
+        if (_mainLibVlc != null) return _mainLibVlc;
 
         lock (SyncLock)
         {
-            if (_sharedLibVlc != null) return _sharedLibVlc;
-
+            if (_mainLibVlc != null) return _mainLibVlc;
             try
             {
-                Core.Initialize();
-                _sharedLibVlc = new LibVLC(
+                EnsureCore();
+                _mainLibVlc = new LibVLC(
                     "--network-caching=1800",
                     "--live-caching=1800",
                     "--http-reconnect",
@@ -35,8 +44,39 @@ public static class VlcHostService
                 InitError = ex.Message;
                 IsInitialized = false;
             }
+            return _mainLibVlc;
+        }
+    }
 
-            return _sharedLibVlc;
+    /// <summary>
+    /// Separate dedicated LibVLC instance for the Floating Mini TV (PiP).
+    /// Using a separate instance with software/safe D3D decoding prevents dual-GPU DXVA
+    /// driver crashes when two HD live streams play simultaneously!
+    /// </summary>
+    public static LibVLC? GetMiniLibVlc()
+    {
+        if (_miniLibVlc != null) return _miniLibVlc;
+
+        lock (SyncLock)
+        {
+            if (_miniLibVlc != null) return _miniLibVlc;
+            try
+            {
+                EnsureCore();
+                _miniLibVlc = new LibVLC(
+                    "--avcodec-hw=none",
+                    "--network-caching=2000",
+                    "--live-caching=2000",
+                    "--http-reconnect",
+                    "--no-video-title-show",
+                    "--quiet");
+                IsInitialized = true;
+            }
+            catch (Exception ex)
+            {
+                InitError = ex.Message;
+            }
+            return _miniLibVlc;
         }
     }
 
@@ -83,8 +123,10 @@ public static class VlcHostService
     {
         lock (SyncLock)
         {
-            try { _sharedLibVlc?.Dispose(); } catch { }
-            _sharedLibVlc = null;
+            try { _miniLibVlc?.Dispose(); } catch { }
+            try { _mainLibVlc?.Dispose(); } catch { }
+            _miniLibVlc = null;
+            _mainLibVlc = null;
         }
     }
 }

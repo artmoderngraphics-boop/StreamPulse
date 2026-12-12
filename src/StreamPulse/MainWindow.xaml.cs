@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,6 +11,7 @@ using StreamPulse.Models;
 using StreamPulse.Services;
 using StreamPulse.Views;
 using Forms = System.Windows.Forms;
+using Point = System.Windows.Point;
 
 namespace StreamPulse;
 
@@ -21,6 +23,18 @@ public partial class MainWindow : Window
     private readonly ScheduleService _scheduleService;
     private readonly DispatcherTimer _autoRefreshTimer;
 
+    // Smooth 60fps Cinema Auto-Hide & Drawer Slide Engine
+    private readonly DispatcherTimer _autoHideIdleTimer;
+    private readonly DispatcherTimer _slideAnimTimer;
+    private double _panelSlideProgress = 1.0; // 1.0 = Fully Open, 0.0 = Fully Hidden
+    private double _panelSlideTarget = 1.0;
+    private bool _hasActivePlaybackForAutoHide;
+    private Point _lastWindowMousePos;
+
+    private const double DrawerExpandedWidth = 345.0;
+    private const double TopBarExpandedHeight = 56.0;
+    private const double BottomBarExpandedHeight = 64.0;
+
     private readonly PersistedState _state;
     private readonly ObservableCollection<PlaylistSource> _playlists;
     private readonly ObservableCollection<ChannelItem> _channels;
@@ -29,14 +43,9 @@ public partial class MainWindow : Window
 
     private MiniPlayerWindow? _miniWindow;
     private Forms.NotifyIcon? _trayIcon;
-    private bool _isRealExit;
 
-    // Fullscreen & Compact Mode state tracking
     private bool _isFullscreen;
-    private bool _isCompactMainMode;
     private WindowState _prevWindowState = WindowState.Normal;
-    private double _prevWidth = 1320;
-    private double _prevHeight = 800;
 
     public MainWindow()
     {
@@ -47,7 +56,6 @@ public partial class MainWindow : Window
         _channels = new ObservableCollection<ChannelItem>(_state.Channels);
         _schedules = new ObservableCollection<ScheduleEntry>(_state.Schedules);
 
-        // Apply saved Dark/Light theme
         App.ApplyTheme(_state.Settings.IsDarkTheme);
         UpdateThemeButtonLabel();
 
@@ -55,7 +63,6 @@ public partial class MainWindow : Window
         _channelsView.Filter = FilterChannelPredicate;
         ChannelListBox.ItemsSource = _channelsView;
 
-        // Wire Main Player Engine events & saved audio settings
         MainVolumeSlider.Value = _state.Settings.MainVolume;
         MainPlayerEngine.Volume = _state.Settings.MainVolume;
         MainPlayerEngine.IsMuted = _state.Settings.MainMuted;
@@ -66,7 +73,30 @@ public partial class MainWindow : Window
         MainPlayerEngine.NowPlayingMetadataChanged += (_, meta) => NowPlayingSubText.Text = $"♪ Now Playing: {meta}";
         MainPlayerEngine.EngineChanged += (_, eng) => LiveEngineChipText.Text = eng;
 
-        // Initialize Scheduler (runs even when app is minimized to tray!)
+        // Mouse/Click inside LibVLC VideoView immediately slides menus back out!
+        MainPlayerEngine.UserInteracted += (_, _) => RevealMenusAndResetAutoHideTimer();
+        MainPlayerEngine.SurfaceDoubleClicked += (_, _) => ToggleFullscreen();
+        MainPlayerEngine.PlaybackStartedSuccessfully += (_, _) =>
+        {
+            _hasActivePlaybackForAutoHide = true;
+            RestartAutoHideCountdown(seconds: 2.6);
+        };
+
+        // Smooth 60 FPS animation timer for sliding Right Channel Drawer + Top/Bottom Bars
+        _slideAnimTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        _slideAnimTimer.Tick += SlideAnimTimer_Tick;
+
+        // Idle timer: hides panels after channel starts playing
+        _autoHideIdleTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(3.0)
+        };
+        _autoHideIdleTimer.Tick += AutoHideIdleTimer_Tick;
+
+        // Initialize Scheduler (runs even when minimized)
         _scheduleService = new ScheduleService(
             () => _schedules.ToList(),
             () => _channels.ToList(),
@@ -74,7 +104,6 @@ public partial class MainWindow : Window
         _scheduleService.ScheduleTriggered += ScheduleService_ScheduleTriggered;
         _scheduleService.ScheduleEnded += ScheduleService_ScheduleEnded;
 
-        // Playlist Auto-Refresh background timer (checks every 5 minutes)
         _autoRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         _autoRefreshTimer.Tick += AutoRefreshTimer_Tick;
 
@@ -86,12 +115,14 @@ public partial class MainWindow : Window
         StateChanged += MainWindow_StateChanged;
     }
 
-    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        // When app first opens, ALL menus & channel library are 100% displayed!
+        ShowMenusImmediately();
+
         _scheduleService.Start();
         _autoRefreshTimer.Start();
 
-        // Auto-load saved XMLTV URL in background if configured
         if (!string.IsNullOrWhiteSpace(_state.Settings.GlobalEpgXmltvUrl))
         {
             _ = Task.Run(async () =>
@@ -100,18 +131,134 @@ public partial class MainWindow : Window
             });
         }
 
-        // Remember & auto-select (or resume) Last Played Channel
+        // Select last played channel so user sees everything clearly on startup; ready to click or resume
         if (!string.IsNullOrWhiteSpace(_state.Settings.LastMainChannelId))
         {
             var last = _channels.FirstOrDefault(c => c.Id == _state.Settings.LastMainChannelId);
             if (last != null)
             {
                 ChannelListBox.SelectedItem = last;
-                NowPlayingChannelText.Text = $"Last Watched: {last.Name}";
-                NowPlayingSubText.Text = "Press Enter or click ▶ to resume playback.";
-                await PlayOnMainAsync(last);
+                ChannelListBox.ScrollIntoView(last);
+                NowPlayingChannelText.Text = $"Last Channel: {last.Name}";
+                NowPlayingSubText.Text = "Select any channel or click '▶ Main Play' to watch.";
             }
         }
+        else if (_channels.Count > 0)
+        {
+            ChannelListBox.SelectedIndex = 0;
+        }
+    }
+
+    // ==================== CINEMA AUTO-HIDE & SMOOTH SIDE-DRAWER SLIDE ====================
+    private void ShowMenusImmediately()
+    {
+        _panelSlideTarget = 1.0;
+        if (!_slideAnimTimer.IsEnabled)
+            _slideAnimTimer.Start();
+    }
+
+    private void HideMenusSmoothly()
+    {
+        if (KeepPanelsOpenBtn.IsChecked == true) return;
+        if (GroupFilterCombo.IsDropDownOpen || SearchBox.IsKeyboardFocusWithin || QuickUrlInput.IsKeyboardFocusWithin)
+            return;
+
+        _panelSlideTarget = 0.0;
+        if (!_slideAnimTimer.IsEnabled)
+            _slideAnimTimer.Start();
+    }
+
+    private void RevealMenusAndResetAutoHideTimer()
+    {
+        ShowMenusImmediately();
+        if (_hasActivePlaybackForAutoHide)
+            RestartAutoHideCountdown(seconds: 3.5);
+    }
+
+    private void RestartAutoHideCountdown(double seconds = 3.2)
+    {
+        _autoHideIdleTimer.Stop();
+        _autoHideIdleTimer.Interval = TimeSpan.FromSeconds(seconds);
+        _autoHideIdleTimer.Start();
+    }
+
+    private void AutoHideIdleTimer_Tick(object? sender, EventArgs e)
+    {
+        _autoHideIdleTimer.Stop();
+        if (!_hasActivePlaybackForAutoHide || !MainPlayerEngine.IsPlaying)
+            return;
+
+        // If user is currently hovering inside the right channel drawer or top/bottom bars, wait a bit more
+        if (SidebarBorder.IsMouseOver || TopToolbarBorder.IsMouseOver || TransportBarBorder.IsMouseOver)
+        {
+            RestartAutoHideCountdown(seconds: 2.5);
+            return;
+        }
+
+        HideMenusSmoothly();
+    }
+
+    private void SlideAnimTimer_Tick(object? sender, EventArgs e)
+    {
+        double diff = _panelSlideTarget - _panelSlideProgress;
+        if (Math.Abs(diff) < 0.008)
+        {
+            _panelSlideProgress = _panelSlideTarget;
+            ApplySlideLayout(_panelSlideProgress);
+            _slideAnimTimer.Stop();
+            return;
+        }
+
+        // Smooth cubic ease interpolation
+        _panelSlideProgress += diff * 0.24;
+        ApplySlideLayout(_panelSlideProgress);
+    }
+
+    private void ApplySlideLayout(double p)
+    {
+        p = Math.Clamp(p, 0.0, 1.0);
+
+        // Right Channel Library smoothly slides into/out of the right edge while LibVLC resizes seamlessly!
+        RightDrawerColumn.Width = new GridLength(DrawerExpandedWidth * p);
+        SidebarBorder.Opacity = p;
+        SidebarBorder.Visibility = p <= 0.01 ? Visibility.Collapsed : Visibility.Visible;
+
+        // Top & Bottom bars smoothly retract vertically (even in Fullscreen, moving mouse brings them out!)
+        TopToolbarRow.Height = new GridLength(TopBarExpandedHeight * p);
+        TopToolbarBorder.Opacity = p;
+        TopToolbarBorder.Visibility = p <= 0.01 ? Visibility.Collapsed : Visibility.Visible;
+
+        TransportBarRow.Height = new GridLength(BottomBarExpandedHeight * p);
+        TransportBarBorder.Opacity = p;
+        TransportBarBorder.Visibility = p <= 0.01 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Window_MouseEnter(object sender, MouseEventArgs e)
+    {
+        RevealMenusAndResetAutoHideTimer();
+    }
+
+    private void Window_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (_hasActivePlaybackForAutoHide && MainPlayerEngine.IsPlaying)
+        {
+            RestartAutoHideCountdown(seconds: 1.0);
+        }
+    }
+
+    private void Window_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+        if (Math.Abs(pos.X - _lastWindowMousePos.X) > 3 || Math.Abs(pos.Y - _lastWindowMousePos.Y) > 3)
+        {
+            _lastWindowMousePos = pos;
+            RevealMenusAndResetAutoHideTimer();
+        }
+    }
+
+    private void DrawerOrBar_MouseEnter(object sender, MouseEventArgs e)
+    {
+        ShowMenusImmediately();
     }
 
     // ==================== SYSTEM TRAY & BACKGROUND PLAYBACK ====================
@@ -121,7 +268,7 @@ public partial class MainWindow : Window
         {
             _trayIcon = new Forms.NotifyIcon
             {
-                Text = "StreamPulse TV & Radio (Background Active)",
+                Text = "StreamPulse TV & Radio",
                 Visible = true
             };
 
@@ -134,26 +281,21 @@ public partial class MainWindow : Window
             menu.Items.Add("Toggle Mini TV (PiP)", null, (_, _) => Dispatcher.Invoke(() => ToggleMiniPlayer_Click(this, new RoutedEventArgs())));
             menu.Items.Add("Mute / Unmute Main", null, (_, _) => Dispatcher.Invoke(() => MuteMainBtn_Click(this, new RoutedEventArgs())));
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Exit Completely", null, (_, _) => Dispatcher.Invoke(RealShutdown));
+            menu.Items.Add("Exit Completely", null, (_, _) => Dispatcher.Invoke(Close));
 
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
         }
-        catch
-        {
-            // Tray icon non-fatal fallback
-        }
+        catch { }
     }
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
     {
         if (WindowState == WindowState.Minimized && _state.Settings.MinimizeToTrayForBackgroundPlay)
         {
-            // Keep audio/radio & scheduler alive cleanly in background!
             ShowInTaskbar = false;
-            _trayIcon?.ShowBalloonTip(1800, "StreamPulse Running in Background",
-                "Audio playback & scheduled TV/Radio timers remain active. Double-click tray icon to restore.",
-                Forms.ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(1600, "StreamPulse Background Mode",
+                "Audio playback & scheduled TV/Radio timers remain active.", Forms.ToolTipIcon.Info);
         }
     }
 
@@ -164,18 +306,23 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized)
             WindowState = WindowState.Normal;
         Activate();
+        ShowMenusImmediately();
     }
 
-    // ==================== CHANNEL PLAYBACK & DUAL PiP ====================
+    // ==================== CHANNEL PLAYBACK & CRASH-FREE DUAL PiP ====================
     public async Task PlayOnMainAsync(ChannelItem channel, bool forceVlc = false)
     {
         _state.Settings.LastMainChannelId = channel.Id;
         NowPlayingChannelText.Text = channel.Name;
+        PauseMainBtn.Content = "⏸ Pause";
 
         var liveProg = _epgService.GetCurrentProgram(channel);
         NowPlayingSubText.Text = liveProg != null
-            ? $"Live Now: {liveProg.Title} ({liveProg.TimeRange})"
-            : $"{channel.CategoryBadge} • {channel.Group}";
+            ? $"Main TV playing • {liveProg.Title}"
+            : $"Main TV playing • {channel.Group}";
+
+        _hasActivePlaybackForAutoHide = true;
+        RestartAutoHideCountdown(seconds: 2.2);
 
         SaveAllState();
         await MainPlayerEngine.PlayChannelAsync(channel, forceVlc);
@@ -184,10 +331,16 @@ public partial class MainWindow : Window
             _miniWindow?.EnsureAboveFullscreen();
     }
 
-    public async Task PlayOnMiniAsync(ChannelItem channel, bool forceVlc = false)
+    public async Task PlayOnMiniAsync(ChannelItem channel, bool startMuted = false)
     {
         EnsureMiniWindowCreated();
-        await _miniWindow!.PlayChannelInMiniAsync(channel, forceVlc);
+        if (startMuted)
+        {
+            _miniWindow!.MiniPlayerEngine.IsMuted = true;
+            _state.Settings.MiniMuted = true;
+            _miniWindow.MuteMiniBtn.Content = "🔇";
+        }
+        await _miniWindow!.PlayChannelInMiniAsync(channel, forceVlc: true);
         SaveAllState();
     }
 
@@ -224,7 +377,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== FULLSCREEN & COMPACT MINI MODE ====================
+    // ==================== FULLSCREEN ====================
     private void ToggleFullscreen()
     {
         if (!_isFullscreen)
@@ -232,19 +385,13 @@ public partial class MainWindow : Window
             _prevWindowState = WindowState;
             _isFullscreen = true;
 
-            TopToolbarRow.Height = new GridLength(0);
-            TopToolbarBorder.Visibility = Visibility.Collapsed;
-            SidebarColumn.Width = new GridLength(0);
-            SidebarBorder.Visibility = Visibility.Collapsed;
-            TransportBarRow.Height = new GridLength(0);
-            TransportBarBorder.Visibility = Visibility.Collapsed;
-
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
-            WindowState = WindowState.Normal; // Required before Maximized on WPF borderless windows to cover taskbar cleanly
+            WindowState = WindowState.Normal;
             WindowState = WindowState.Maximized;
 
-            // Keep Mini Floating TV visible ON TOP of Fullscreen Main TV!
+            FullscreenBtn.Content = "🗗 Exit Full";
+            HideMenusSmoothly();
             _miniWindow?.EnsureAboveFullscreen();
         }
         else
@@ -261,71 +408,22 @@ public partial class MainWindow : Window
         WindowStyle = WindowStyle.SingleBorderWindow;
         ResizeMode = ResizeMode.CanResize;
         WindowState = _prevWindowState == WindowState.Minimized ? WindowState.Normal : _prevWindowState;
+        FullscreenBtn.Content = "⛶ Fullscreen";
 
-        if (!_isCompactMainMode)
-        {
-            TopToolbarRow.Height = new GridLength(56);
-            TopToolbarBorder.Visibility = Visibility.Visible;
-            SidebarColumn.Width = new GridLength(355);
-            SidebarBorder.Visibility = Visibility.Visible;
-        }
-        TransportBarRow.Height = new GridLength(66);
-        TransportBarBorder.Visibility = Visibility.Visible;
-
+        RevealMenusAndResetAutoHideTimer();
         _miniWindow?.EnsureAboveFullscreen();
-    }
-
-    private void ToggleCompactMainMode_Click(object sender, RoutedEventArgs e)
-    {
-        if (_isFullscreen) ExitFullscreen();
-
-        _isCompactMainMode = !_isCompactMainMode;
-        if (_isCompactMainMode)
-        {
-            _prevWidth = Width;
-            _prevHeight = Height;
-            WindowState = WindowState.Normal;
-
-            TopToolbarRow.Height = new GridLength(0);
-            TopToolbarBorder.Visibility = Visibility.Collapsed;
-            SidebarColumn.Width = new GridLength(0);
-            SidebarBorder.Visibility = Visibility.Collapsed;
-
-            MinWidth = 420;
-            MinHeight = 280;
-            Width = 520;
-            Height = 340;
-            CompactMiniModeBtn.Content = "🗖 Full UI";
-        }
-        else
-        {
-            TopToolbarRow.Height = new GridLength(56);
-            TopToolbarBorder.Visibility = Visibility.Visible;
-            SidebarColumn.Width = new GridLength(355);
-            SidebarBorder.Visibility = Visibility.Visible;
-
-            MinWidth = 960;
-            MinHeight = 600;
-            Width = Math.Max(960, _prevWidth);
-            Height = Math.Max(600, _prevHeight);
-            CompactMiniModeBtn.Content = "🗗 Mini Mode";
-        }
     }
 
     // ==================== SCHEDULER EVENTS ====================
     private async void ScheduleService_ScheduleTriggered(object? sender, ScheduleTriggeredEventArgs e)
     {
         if (e.Schedule.TargetPlayer == ScheduleTargetPlayer.MiniPlayer)
-        {
             await PlayOnMiniAsync(e.Channel);
-        }
         else
-        {
             await PlayOnMainAsync(e.Channel);
-        }
 
-        _trayIcon?.ShowBalloonTip(2500, $"Scheduled Broadcast Started ({e.Schedule.PriorityBadge})",
-            $"Now playing '{e.Channel.Name}' on {e.Schedule.TargetDisplay}", Forms.ToolTipIcon.Info);
+        _trayIcon?.ShowBalloonTip(2500, $"Scheduled Broadcast ({e.Schedule.PriorityBadge})",
+            $"Playing '{e.Channel.Name}' on {e.Schedule.TargetDisplay}", Forms.ToolTipIcon.Info);
     }
 
     private void ScheduleService_ScheduleEnded(object? sender, ScheduleEndedEventArgs e)
@@ -333,9 +431,11 @@ public partial class MainWindow : Window
         if (e.Schedule.TargetPlayer == ScheduleTargetPlayer.MiniPlayer)
             _miniWindow?.MiniPlayerEngine.Stop();
         else
+        {
             MainPlayerEngine.Stop();
-
-        NowPlayingSubText.Text = $"Scheduled slot '{e.Schedule.Title}' completed.";
+            _hasActivePlaybackForAutoHide = false;
+            ShowMenusImmediately();
+        }
     }
 
     // ==================== AUTO-REFRESH PLAYLISTS ====================
@@ -380,7 +480,7 @@ public partial class MainWindow : Window
         SaveAllState();
     }
 
-    // ==================== FILTERING, GROUPS & SEARCH ====================
+    // ==================== FILTERING & SEARCH ====================
     private bool FilterChannelPredicate(object obj)
     {
         if (obj is not ChannelItem ch) return false;
@@ -426,7 +526,7 @@ public partial class MainWindow : Window
     private void UpdateChannelCountLabel()
     {
         int visible = _channelsView.Cast<object>().Count();
-        ChannelCountText.Text = $"{visible} shown (of {_channels.Count} total)";
+        ChannelCountText.Text = $"{visible} channels";
     }
 
     private void FilterTab_Changed(object sender, RoutedEventArgs e)
@@ -450,7 +550,12 @@ public partial class MainWindow : Window
         UpdateChannelCountLabel();
     }
 
-    // ==================== UI BUTTON HANDLERS ====================
+    // ==================== CHANNEL & BUTTON ACTIONS ====================
+    private void ChannelListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // Selecting highlights channel; double-clicking or clicking ▶ plays it and auto-hides menus
+    }
+
     private async void ChannelListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ChannelListBox.SelectedItem is ChannelItem ch)
@@ -460,13 +565,59 @@ public partial class MainWindow : Window
     private async void PlayChannelMainBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: ChannelItem ch })
+        {
+            ChannelListBox.SelectedItem = ch;
             await PlayOnMainAsync(ch);
+        }
     }
 
     private async void PlayChannelMiniBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: ChannelItem ch })
-            await PlayOnMiniAsync(ch);
+        {
+            await PlayOnMiniAsync(ch, startMuted: true);
+        }
+    }
+
+    private async void PlaySelectedMain_Click(object sender, RoutedEventArgs e)
+    {
+        var ch = ChannelListBox.SelectedItem as ChannelItem ?? _channels.FirstOrDefault();
+        if (ch != null)
+            await PlayOnMainAsync(ch);
+    }
+
+    private async void PlaySelectedMiniMuted_Click(object sender, RoutedEventArgs e)
+    {
+        var ch = ChannelListBox.SelectedItem as ChannelItem
+                 ?? _channels.FirstOrDefault(c => c != MainPlayerEngine.CurrentChannel)
+                 ?? _channels.FirstOrDefault();
+        if (ch != null)
+            await PlayOnMiniAsync(ch, startMuted: true);
+    }
+
+    private void PauseMainChannel_Click(object sender, RoutedEventArgs e)
+    {
+        MainPlayerEngine.TogglePause();
+        PauseMainBtn.Content = MainPlayerEngine.IsPaused ? "▶ Resume" : "⏸ Pause";
+        if (MainPlayerEngine.IsPaused)
+        {
+            _autoHideIdleTimer.Stop();
+            ShowMenusImmediately();
+        }
+        else
+        {
+            RestartAutoHideCountdown(seconds: 2.5);
+        }
+    }
+
+    private void StopMainChannel_Click(object sender, RoutedEventArgs e)
+    {
+        _hasActivePlaybackForAutoHide = false;
+        _autoHideIdleTimer.Stop();
+        MainPlayerEngine.Stop();
+        PauseMainBtn.Content = "⏸ Pause";
+        NowPlayingSubText.Text = "Playback stopped.";
+        ShowMenusImmediately();
     }
 
     private void ToggleFavoriteBtn_Click(object sender, RoutedEventArgs e)
@@ -482,14 +633,18 @@ public partial class MainWindow : Window
     private async void QuickPlayUrl_Click(object sender, RoutedEventArgs e)
     {
         var url = QuickUrlInput.Text.Trim();
-        if (string.IsNullOrWhiteSpace(url)) return;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            OpenPlaylistManager_Click(sender, e);
+            return;
+        }
 
         try
         {
             NowPlayingSubText.Text = "Loading URL...";
             var src = new PlaylistSource
             {
-                Name = YouTubeStreamResolver.IsYouTubeUrl(url) ? "YouTube Live" : "Quick Web Load",
+                Name = YouTubeStreamResolver.IsYouTubeUrl(url) ? "YouTube Live" : "Web Playlist",
                 SourcePathOrUrl = url,
                 IsWebUrl = true,
                 AutoRefresh = true
@@ -498,7 +653,7 @@ public partial class MainWindow : Window
             var parsed = await _m3uParser.ParseFromUrlAsync(url, src.Id);
             if (parsed.Channels.Count == 0)
             {
-                MessageBox.Show("No playable streams found at that link.", "Quick Load", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("No playable streams found at that link.", "Load URL", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -533,22 +688,24 @@ public partial class MainWindow : Window
 
         if (confirm == MessageBoxResult.Yes)
         {
+            _hasActivePlaybackForAutoHide = false;
+            _autoHideIdleTimer.Stop();
             MainPlayerEngine.Stop();
             _miniWindow?.MiniPlayerEngine.Stop();
             _channels.Clear();
             _playlists.Clear();
             OnPlaylistsChanged(null);
             NowPlayingChannelText.Text = "Playlist Cleared";
-            NowPlayingSubText.Text = "Click '📂 Playlists' or paste an M3U / YouTube URL above to load channels.";
+            NowPlayingSubText.Text = "Click '+ Import M3U' or paste a URL above to load channels.";
+            ShowMenusImmediately();
         }
     }
 
     private void OpenPlaylistManager_Click(object sender, RoutedEventArgs e)
     {
-        var win = new PlaylistManagerWindow(_playlists, _channels, _m3uParser, OnPlaylistsChanged)
-        {
-            Owner = this
-        };
+        _autoHideIdleTimer.Stop();
+        ShowMenusImmediately();
+        var win = new PlaylistManagerWindow(_playlists, _channels, _m3uParser, OnPlaylistsChanged) { Owner = this };
         win.ShowDialog();
     }
 
@@ -571,29 +728,27 @@ public partial class MainWindow : Window
 
     private void OpenScheduler_Click(object sender, RoutedEventArgs e)
     {
+        _autoHideIdleTimer.Stop();
+        ShowMenusImmediately();
         var win = new ScheduleManagerWindow(_schedules, _channels, () =>
         {
             SaveAllState();
             _scheduleService.EvaluateSchedules();
-        })
-        {
-            Owner = this
-        };
+        }) { Owner = this };
         win.ShowDialog();
     }
 
     private void OpenEpgGuide_Click(object sender, RoutedEventArgs e)
     {
+        _autoHideIdleTimer.Stop();
+        ShowMenusImmediately();
         var win = new EpgGuideWindow(
             _channels,
             _schedules,
             _epgService,
             _state.Settings,
             MainPlayerEngine.CurrentChannel ?? ChannelListBox.SelectedItem as ChannelItem,
-            SaveAllState)
-        {
-            Owner = this
-        };
+            SaveAllState) { Owner = this };
         win.ShowDialog();
     }
 
@@ -612,12 +767,13 @@ public partial class MainWindow : Window
 
             if (_miniWindow.CurrentChannel == null && _channels.Count > 0)
             {
-                var pick = !string.IsNullOrWhiteSpace(_state.Settings.LastMiniChannelId)
-                    ? _channels.FirstOrDefault(c => c.Id == _state.Settings.LastMiniChannelId)
-                    : _channels.FirstOrDefault(c => c != MainPlayerEngine.CurrentChannel) ?? _channels[0];
+                var pick = (ChannelListBox.SelectedItem as ChannelItem)
+                           ?? (!string.IsNullOrWhiteSpace(_state.Settings.LastMiniChannelId)
+                               ? _channels.FirstOrDefault(c => c.Id == _state.Settings.LastMiniChannelId)
+                               : _channels.FirstOrDefault(c => c != MainPlayerEngine.CurrentChannel) ?? _channels[0]);
 
                 if (pick != null)
-                    await _miniWindow.PlayChannelInMiniAsync(pick);
+                    await PlayOnMiniAsync(pick, startMuted: true);
             }
         }
     }
@@ -637,6 +793,8 @@ public partial class MainWindow : Window
 
     private void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
+        _autoHideIdleTimer.Stop();
+        ShowMenusImmediately();
         var win = new SettingsWindow(_state.Settings) { Owner = this };
         if (win.ShowDialog() == true)
         {
@@ -648,7 +806,6 @@ public partial class MainWindow : Window
     private void ApplySettingsToEngines()
     {
         Topmost = _state.Settings.AlwaysOnTopMain;
-        AlwaysOnTopToggle.IsChecked = _state.Settings.AlwaysOnTopMain;
 
         MainPlayerEngine.EnginePreference = _state.Settings.EnginePreference;
         MainPlayerEngine.AutoReconnect = _state.Settings.AutoReconnect;
@@ -664,10 +821,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== TRANSPORT BAR CONTROLS ====================
-    private async void PrevMainChannel_Click(object sender, RoutedEventArgs e) => await StepChannelAsync(-1);
-    private async void NextMainChannel_Click(object sender, RoutedEventArgs e) => await StepChannelAsync(+1);
-
     private async Task StepChannelAsync(int delta)
     {
         var visibleList = _channelsView.Cast<ChannelItem>().ToList();
@@ -680,12 +833,6 @@ public partial class MainWindow : Window
         ChannelListBox.SelectedItem = visibleList[nextIdx];
         ChannelListBox.ScrollIntoView(visibleList[nextIdx]);
         await PlayOnMainAsync(visibleList[nextIdx]);
-    }
-
-    private void StopMainChannel_Click(object sender, RoutedEventArgs e)
-    {
-        MainPlayerEngine.Stop();
-        NowPlayingSubText.Text = "Playback stopped.";
     }
 
     private void MainVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -718,45 +865,13 @@ public partial class MainWindow : Window
         MainPlayerEngine.ForceSwitchToVlc();
     }
 
-    private void OpenExternalVlc_Click(object sender, RoutedEventArgs e)
-    {
-        if (MainPlayerEngine.CurrentChannel == null)
-        {
-            MessageBox.Show("Play or select a channel first.", "External VLC", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        if (!MainPlayerEngine.OpenInExternalVlcApp())
-        {
-            MessageBox.Show(
-                "External VLC Media Player (vlc.exe) was not found in Program Files.\nNote: Embedded LibVLC is already built inside StreamPulse ('⚡ Force VLC'), or you can set a custom vlc.exe path in Settings.",
-                "External VLC Not Found",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-        }
-    }
-
-    private void AlwaysOnTopToggle_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!IsLoaded) return;
-        bool onTop = AlwaysOnTopToggle.IsChecked == true;
-        Topmost = onTop;
-        _state.Settings.AlwaysOnTopMain = onTop;
-        SaveAllState();
-    }
-
     private void ToggleFullscreen_Click(object sender, RoutedEventArgs e) => ToggleFullscreen();
-
-    private void VideoContainer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ClickCount == 2)
-            ToggleFullscreen();
-    }
 
     // ==================== KEYBOARD SHORTCUTS ====================
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Do not hijack typing inside TextBoxes
+        RevealMenusAndResetAutoHideTimer();
+
         if (Keyboard.FocusedElement is TextBox)
         {
             if (e.Key == Key.Escape)
@@ -778,6 +893,11 @@ public partial class MainWindow : Window
                     ExitFullscreen();
                     e.Handled = true;
                 }
+                break;
+
+            case Key.Space:
+                PauseMainChannel_Click(this, new RoutedEventArgs());
+                e.Handled = true;
                 break;
 
             case Key.M:
@@ -822,7 +942,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== PERSISTENCE & CLEAN SHUTDOWN ====================
     private void SaveAllState()
     {
         _state.Playlists = _playlists.ToList();
@@ -831,16 +950,12 @@ public partial class MainWindow : Window
         _storage.SaveState(_state);
     }
 
-    private void RealShutdown()
-    {
-        _isRealExit = true;
-        Close();
-    }
-
     protected override void OnClosing(CancelEventArgs e)
     {
         _scheduleService.Stop();
         _autoRefreshTimer.Stop();
+        _autoHideIdleTimer.Stop();
+        _slideAnimTimer.Stop();
         SaveAllState();
 
         MainPlayerEngine.Stop();
@@ -852,9 +967,6 @@ public partial class MainWindow : Window
             _trayIcon.Dispose();
             _trayIcon = null;
         }
-
-        if (!_isRealExit)
-            _isRealExit = true;
 
         base.OnClosing(e);
     }

@@ -3,8 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
              xmlns:local="clr-namespace:StreamPulse.Controls"
-             Background="#070B14">
-    <Grid ClipToBounds="True">
+             Background="#05080F">
+    <Grid ClipToBounds="True" Background="#05080F"
+          PreviewMouseMove="RootSurface_MouseActivity"
+          PreviewMouseDown="RootSurface_MouseDown">
+
         <!-- 1. Native WPF MediaElement (Primary Engine) -->
         <MediaElement x:Name="NativePlayer"
                       LoadedBehavior="Manual"
@@ -18,15 +21,19 @@
                       BufferingEnded="NativePlayer_BufferingEnded" />
 
         <!-- 2. LibVLC VideoView (Automatic Fallback & HLS/RTMP/TS Engine) -->
-        <!-- Note: LibVLCSharp VideoView uses HWND airspace; overlays inside VideoView.Content render above video! -->
+        <!-- Transparent Grid inside VideoView.Content captures mouse enter/move/click ABOVE native HWND! -->
         <vlc:VideoView x:Name="VlcVideoView" Visibility="Visible">
-            <Grid Background="Transparent">
+            <Grid Background="#01000000"
+                  MouseMove="RootSurface_MouseActivity"
+                  MouseEnter="RootSurface_MouseActivity"
+                  MouseLeftButtonDown="RootSurface_MouseDown">
+
                 <!-- Idle / Placeholder Overlay -->
                 <Border x:Name="IdleOverlay" Background="#090D16" Visibility="Visible">
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0.85">
-                        <TextBlock Text="📺" FontSize="42" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Opacity="0.88">
+                        <TextBlock Text="📺" FontSize="44" HorizontalAlignment="Center" Margin="0,0,0,8"/>
                         <TextBlock x:Name="IdleTitleText" Text="Select a TV or Radio Channel"
-                                   Foreground="#E2E8F0" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                   Foreground="#E2E8F0" FontSize="15.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         <TextBlock Text="Supports M3U / M3U8 / HLS / MP3 / AAC / YouTube Live + Auto LibVLC Fallback"
                                    Foreground="#64748B" FontSize="11.5" Margin="0,4,0,0" HorizontalAlignment="Center"/>
                     </StackPanel>
@@ -67,7 +74,7 @@
                 </Border>
 
                 <!-- Buffering / Reconnecting / Engine Badge Top-Left -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,12,0,0" IsHitTestVisible="False">
+                <StackPanel x:Name="TopBadgesPanel" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,12,0,0" IsHitTestVisible="False">
                     <Border x:Name="EngineBadge" Background="#AA0F172A" BorderBrush="#334155" BorderThickness="1"
                             CornerRadius="6" Padding="8,3" Visibility="Collapsed">
                         <TextBlock x:Name="EngineBadgeText" Text="LibVLC Engine" Foreground="#38BDF8" FontSize="10.5" FontWeight="SemiBold"/>

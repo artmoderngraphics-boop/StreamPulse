@@ -5,6 +5,9 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using StreamPulse.Models;
+using Brushes = System.Windows.Media.Brushes;
+using SolidColorBrush = System.Windows.Media.SolidColorBrush;
+using Color = System.Windows.Media.Color;
 
 namespace StreamPulse.Views;
 
@@ -14,6 +17,8 @@ public partial class MiniPlayerWindow : Window
     private readonly AppSettings _settings;
     private bool _suppressSelectionEvent;
     private bool _allowRealClose;
+    private bool _isReady;
+    private bool _isPinned = true;
 
     public event EventHandler? SwapRequested;
 
@@ -23,52 +28,62 @@ public partial class MiniPlayerWindow : Window
         _channels = channels;
         _settings = settings;
 
+        // Tell player engine this is the Mini PiP instance -> uses separate crash-free LibVLC instance!
+        MiniPlayerEngine.IsMiniInstance = true;
+
         ChannelPickerCombo.ItemsSource = _channels;
-        MiniVolumeSlider.Value = _settings.MiniVolume;
+
+        MiniVolumeSlider.Value = Math.Clamp(_settings.MiniVolume, 0, 100);
         MiniPlayerEngine.Volume = _settings.MiniVolume;
         MiniPlayerEngine.IsMuted = _settings.MiniMuted;
         MiniPlayerEngine.EnginePreference = _settings.EnginePreference;
         MiniPlayerEngine.AutoReconnect = _settings.AutoReconnect;
         MiniPlayerEngine.CustomExternalVlcPath = _settings.ExternalVlcPath;
+
+        _isPinned = _settings.AlwaysOnTopMini;
+        Topmost = _isPinned;
+        UpdatePinVisual();
         UpdateMuteIcon();
 
-        Topmost = _settings.AlwaysOnTopMini;
-        PinTopmostBtn.IsChecked = _settings.AlwaysOnTopMini;
+        PositionDefaultTopRightIfUnset();
 
         Loaded += MiniPlayerWindow_Loaded;
     }
 
     private void MiniPlayerWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        _isReady = true;
         PositionDefaultTopRightIfUnset();
     }
 
     public void PositionDefaultTopRightIfUnset()
     {
         var workArea = SystemParameters.WorkArea;
-        if (!double.IsNaN(_settings.MiniWindowWidth) && _settings.MiniWindowWidth >= MinWidth)
-            Width = _settings.MiniWindowWidth;
-        if (!double.IsNaN(_settings.MiniWindowHeight) && _settings.MiniWindowHeight >= MinHeight)
-            Height = _settings.MiniWindowHeight;
+        if (!double.IsNaN(_settings.MiniWindowWidth) && !double.IsInfinity(_settings.MiniWindowWidth) && _settings.MiniWindowWidth >= MinWidth)
+            Width = Math.Min(_settings.MiniWindowWidth, workArea.Width * 0.75);
+        if (!double.IsNaN(_settings.MiniWindowHeight) && !double.IsInfinity(_settings.MiniWindowHeight) && _settings.MiniWindowHeight >= MinHeight)
+            Height = Math.Min(_settings.MiniWindowHeight, workArea.Height * 0.75);
 
-        if (double.IsNaN(_settings.MiniWindowLeft) || double.IsNaN(_settings.MiniWindowTop))
+        double w = double.IsNaN(Width) || Width < MinWidth ? 400 : Width;
+
+        if (double.IsNaN(_settings.MiniWindowLeft) || double.IsNaN(_settings.MiniWindowTop) ||
+            double.IsInfinity(_settings.MiniWindowLeft) || double.IsInfinity(_settings.MiniWindowTop))
         {
-            // Default to top-right corner with clean margin
-            Left = workArea.Right - Width - 24;
-            Top = workArea.Top + 24;
+            Left = Math.Max(workArea.Left + 12, workArea.Right - w - 24);
+            Top = Math.Max(workArea.Top + 12, workArea.Top + 24);
         }
         else
         {
-            Left = Math.Clamp(_settings.MiniWindowLeft, workArea.Left, Math.Max(workArea.Left, workArea.Right - 150));
-            Top = Math.Clamp(_settings.MiniWindowTop, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - 120));
+            Left = Math.Clamp(_settings.MiniWindowLeft, workArea.Left, Math.Max(workArea.Left, workArea.Right - 180));
+            Top = Math.Clamp(_settings.MiniWindowTop, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - 130));
         }
     }
 
     public void EnsureAboveFullscreen()
     {
-        if (PinTopmostBtn.IsChecked == true)
+        if (!IsLoaded) return;
+        if (_isPinned)
         {
-            // Toggle Topmost false->true so Windows z-order places Mini TV above a newly-fullscreened Main Window
             Topmost = false;
             Topmost = true;
         }
@@ -76,49 +91,98 @@ public partial class MiniPlayerWindow : Window
 
     public async Task PlayChannelInMiniAsync(ChannelItem channel, bool forceVlc = false)
     {
-        if (!IsVisible)
-            Show();
+        try
+        {
+            if (!IsVisible)
+            {
+                Show();
+                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
 
-        EnsureAboveFullscreen();
+            EnsureAboveFullscreen();
 
-        _suppressSelectionEvent = true;
-        ChannelPickerCombo.SelectedItem = channel;
-        _suppressSelectionEvent = false;
+            _suppressSelectionEvent = true;
+            ChannelPickerCombo.SelectedItem = channel;
+            _suppressSelectionEvent = false;
 
-        MiniTitleText.Text = channel.Name;
-        _settings.LastMiniChannelId = channel.Id;
-        await MiniPlayerEngine.PlayChannelAsync(channel, forceVlc);
+            UpdateHeaderTitle(channel.Name);
+            _settings.LastMiniChannelId = channel.Id;
+            await MiniPlayerEngine.PlayChannelAsync(channel, forceVlc: true);
+        }
+        catch (Exception ex)
+        {
+            MiniTitleText.Text = $"Mini Error: {ex.Message}";
+        }
+    }
+
+    private void UpdateHeaderTitle(string? channelName = null)
+    {
+        var name = channelName ?? CurrentChannel?.Name ?? "Mini TV";
+        MiniTitleText.Text = MiniPlayerEngine.IsMuted ? $"{name} • MUTED" : name;
     }
 
     public ChannelItem? CurrentChannel => MiniPlayerEngine.CurrentChannel;
 
     private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState == MouseButtonState.Pressed)
+        if (e.ChangedButton == MouseButton.Left && e.ButtonState == MouseButtonState.Pressed)
         {
+            if (e.ClickCount == 2)
+            {
+                SwapRequested?.Invoke(this, EventArgs.Empty);
+                return;
+            }
             try { DragMove(); } catch { }
             SaveBoundsToSettings();
         }
     }
 
-    private void SaveBoundsToSettings()
+    private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
-        _settings.MiniWindowLeft = Left;
-        _settings.MiniWindowTop = Top;
-        _settings.MiniWindowWidth = Width;
-        _settings.MiniWindowHeight = Height;
+        double newW = Math.Max(MinWidth, Width + e.HorizontalChange);
+        double newH = Math.Max(MinHeight, Height + e.VerticalChange);
+        Width = Math.Min(newW, SystemParameters.WorkArea.Width * 0.85);
+        Height = Math.Min(newH, SystemParameters.WorkArea.Height * 0.85);
+        SaveBoundsToSettings();
     }
 
-    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    private void Window_MouseEnter(object sender, MouseEventArgs e)
     {
-        base.OnRenderSizeChanged(sizeInfo);
-        if (IsLoaded)
-            SaveBoundsToSettings();
+        BottomBarRow.Height = new GridLength(34);
+        BottomControlBar.Visibility = Visibility.Visible;
+    }
+
+    private void Window_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (ChannelPickerCombo.IsDropDownOpen) return;
+        if (CurrentChannel != null)
+        {
+            // Cleanly auto-tuck bottom bar on Mini TV when not hovered!
+            BottomBarRow.Height = new GridLength(10);
+            BottomControlBar.Opacity = 0.25;
+        }
+    }
+
+    protected override void OnPreviewMouseMove(MouseEventArgs e)
+    {
+        base.OnPreviewMouseMove(e);
+        BottomBarRow.Height = new GridLength(34);
+        BottomControlBar.Opacity = 1.0;
+        BottomControlBar.Visibility = Visibility.Visible;
+    }
+
+    private void SaveBoundsToSettings()
+    {
+        if (!_isReady || !IsVisible) return;
+        if (!double.IsNaN(Left) && !double.IsInfinity(Left)) _settings.MiniWindowLeft = Left;
+        if (!double.IsNaN(Top) && !double.IsInfinity(Top)) _settings.MiniWindowTop = Top;
+        if (!double.IsNaN(Width) && Width >= MinWidth) _settings.MiniWindowWidth = Width;
+        if (!double.IsNaN(Height) && Height >= MinHeight) _settings.MiniWindowHeight = Height;
     }
 
     private async void ChannelPickerCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressSelectionEvent) return;
+        if (_suppressSelectionEvent || !_isReady) return;
         if (ChannelPickerCombo.SelectedItem is ChannelItem ch)
         {
             await PlayChannelInMiniAsync(ch);
@@ -143,7 +207,7 @@ public partial class MiniPlayerWindow : Window
 
     private void MiniVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (!IsLoaded) return;
+        if (!_isReady || MiniPlayerEngine == null) return;
         int vol = (int)Math.Round(e.NewValue);
         MiniPlayerEngine.Volume = vol;
         _settings.MiniVolume = vol;
@@ -151,26 +215,33 @@ public partial class MiniPlayerWindow : Window
 
     private void MuteMiniBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (MiniPlayerEngine == null) return;
         MiniPlayerEngine.IsMuted = !MiniPlayerEngine.IsMuted;
         _settings.MiniMuted = MiniPlayerEngine.IsMuted;
         UpdateMuteIcon();
+        UpdateHeaderTitle();
     }
 
     private void UpdateMuteIcon()
     {
-        MuteMiniBtn.Content = MiniPlayerEngine.IsMuted ? "🔇" : "🔊";
+        if (MuteMiniBtn != null && MiniPlayerEngine != null)
+            MuteMiniBtn.Content = MiniPlayerEngine.IsMuted ? "🔇" : "🔊";
     }
 
-    private void ForceVlcMini_Click(object sender, RoutedEventArgs e)
+    private void PinTopmostBtn_Click(object sender, RoutedEventArgs e)
     {
-        MiniPlayerEngine.ForceSwitchToVlc();
+        _isPinned = !_isPinned;
+        Topmost = _isPinned;
+        _settings.AlwaysOnTopMini = _isPinned;
+        UpdatePinVisual();
     }
 
-    private void PinTopmostBtn_Changed(object sender, RoutedEventArgs e)
+    private void UpdatePinVisual()
     {
-        bool pinned = PinTopmostBtn.IsChecked == true;
-        Topmost = pinned;
-        _settings.AlwaysOnTopMini = pinned;
+        if (PinTopmostBtn == null) return;
+        PinTopmostBtn.Background = _isPinned
+            ? new SolidColorBrush(Color.FromRgb(2, 132, 199))
+            : new SolidColorBrush(Color.FromRgb(30, 41, 59));
     }
 
     private void SwapWithMainBtn_Click(object sender, RoutedEventArgs e)

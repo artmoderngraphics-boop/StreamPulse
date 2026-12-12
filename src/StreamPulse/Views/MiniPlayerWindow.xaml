@@ -2,34 +2,29 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:StreamPulse.Controls"
-        Title="StreamPulse Mini TV (PiP)"
-        Width="420" Height="260"
-        MinWidth="260" MinHeight="170"
+        Title="StreamPulse Mini TV"
+        Width="400" Height="245"
+        MinWidth="240" MinHeight="155"
         WindowStyle="None"
-        AllowsTransparency="False"
-        ResizeMode="CanResizeWithGrip"
+        ResizeMode="NoResize"
         Topmost="True"
         ShowInTaskbar="False"
-        Background="#090D16">
+        Background="#0B0F19"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave">
 
-    <!-- WindowChrome allows smooth mouse resizing on all edges & corners -->
-    <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0"
-                      ResizeBorderThickness="6"
-                      GlassFrameThickness="0"
-                      CornerRadius="0"/>
-    </WindowChrome.WindowChrome>
-
-    <Border BorderBrush="#38BDF8" BorderThickness="1.5">
+    <!-- Dark Sleek Border — Zero White OS Titlebar Strip! -->
+    <Border BorderBrush="#38BDF8" BorderThickness="1.5" Background="#05080F">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="34"/>
+                <RowDefinition Height="30"/>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="40"/>
+                <RowDefinition x:Name="BottomBarRow" Height="34"/>
             </Grid.RowDefinitions>
 
-            <!-- Top Drag Handle & Header Bar -->
-            <Border Grid.Row="0" Background="#111827" MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown" Cursor="SizeAll">
+            <!-- Sleek Dark Top Drag Bar (NO white strip!) -->
+            <Border Grid.Row="0" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown" Cursor="SizeAll">
                 <Grid Margin="8,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -37,68 +32,78 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Background="#0EA5E9" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="0,0,7,0">
-                        <TextBlock Text="MINI PiP" Foreground="White" FontSize="9.5" FontWeight="Bold"/>
+                    <Border Background="#0284C7" CornerRadius="4" Padding="5,1" VerticalAlignment="Center" Margin="0,0,7,0">
+                        <TextBlock Text="MINI TV" Foreground="White" FontSize="9" FontWeight="Bold"/>
                     </Border>
 
-                    <TextBlock x:Name="MiniTitleText" Grid.Column="1" Text="No Channel Selected"
-                               Foreground="#F8FAFC" FontSize="12" FontWeight="SemiBold"
+                    <TextBlock x:Name="MiniTitleText" Grid.Column="1" Text="Mini TV Ready"
+                               Foreground="#E2E8F0" FontSize="11.5" FontWeight="SemiBold"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ToggleButton x:Name="PinTopmostBtn" Content="📌" ToolTip="Keep Always On Top (Even Over Fullscreen)"
-                                      IsChecked="True" Width="26" Height="24" Margin="2,0"
-                                      Background="#1E293B" Foreground="White" BorderThickness="0"
-                                      Checked="PinTopmostBtn_Changed" Unchecked="PinTopmostBtn_Changed"/>
+                        <Button x:Name="PinTopmostBtn" Content="📌" ToolTip="Keep Always On Top (Even Over Fullscreen)"
+                                Width="24" Height="22" Margin="2,0" Cursor="Hand"
+                                Background="#0284C7" Foreground="White" BorderThickness="0"
+                                Click="PinTopmostBtn_Click"/>
                         <Button Content="⇄" ToolTip="Swap Channel with Main TV Player"
-                                Width="26" Height="24" Margin="2,0"
+                                Width="24" Height="22" Margin="2,0" Cursor="Hand"
                                 Background="#1E293B" Foreground="#38BDF8" BorderThickness="0" FontWeight="Bold"
                                 Click="SwapWithMainBtn_Click"/>
-                        <Button Content="✕" ToolTip="Close Mini Player"
-                                Width="26" Height="24" Margin="2,0,0,0"
-                                Background="#7F1D1D" Foreground="White" BorderThickness="0"
+                        <Button Content="✕" ToolTip="Close Mini TV"
+                                Width="24" Height="22" Margin="2,0,0,0" Cursor="Hand"
+                                Background="#991B1B" Foreground="White" BorderThickness="0"
                                 Click="CloseMiniBtn_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- Independent Dual-Engine Player (Main & Mini run separate streams simultaneously) -->
+            <!-- Dedicated Second LibVLC Engine (Crash-Free Software Decoded Dual Stream) -->
             <controls:DualEnginePlayerControl x:Name="MiniPlayerEngine" Grid.Row="1"/>
 
-            <!-- Bottom Mini Controls: Channel Selector + Independent Volume + Force VLC -->
-            <Border Grid.Row="2" Background="#111827" BorderBrush="#1E293B" BorderThickness="0,1,0,0">
-                <Grid Margin="8,0">
+            <!-- Bottom Controls + Custom Resize Corner Thumb -->
+            <Border x:Name="BottomControlBar" Grid.Row="2" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="0,1,0,0">
+                <Grid Margin="6,0,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="85"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="72"/>
+                        <ColumnDefinition Width="18"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-                        <Button Content="◀" Width="24" Height="24" Background="#1E293B" Foreground="White" BorderThickness="0"
-                                ToolTip="Previous Channel" Click="PrevChannel_Click" Margin="0,0,3,0"/>
-                        <Button Content="▶" Width="24" Height="24" Background="#1E293B" Foreground="White" BorderThickness="0"
-                                ToolTip="Next Channel" Click="NextChannel_Click"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,5,0">
+                        <Button Content="◀" Width="22" Height="22" Background="#1E293B" Foreground="White" BorderThickness="0"
+                                Cursor="Hand" ToolTip="Previous Channel" Click="PrevChannel_Click" Margin="0,0,3,0"/>
+                        <Button Content="▶" Width="22" Height="22" Background="#1E293B" Foreground="White" BorderThickness="0"
+                                Cursor="Hand" ToolTip="Next Channel" Click="NextChannel_Click"/>
                     </StackPanel>
 
-                    <ComboBox x:Name="ChannelPickerCombo" Grid.Column="1" Height="25" FontSize="11.5"
-                              DisplayMemberPath="Name" VerticalAlignment="Center" Margin="0,0,8,0"
+                    <ComboBox x:Name="ChannelPickerCombo" Grid.Column="1" Height="23" FontSize="11"
+                              DisplayMemberPath="Name" VerticalAlignment="Center" Margin="0,0,6,0"
                               SelectionChanged="ChannelPickerCombo_SelectionChanged"/>
 
-                    <Button x:Name="MuteMiniBtn" Grid.Column="2" Content="🔊" Width="26" Height="24"
-                            Background="Transparent" Foreground="White" BorderThickness="0"
-                            ToolTip="Mute/Unmute Mini Player Only" Click="MuteMiniBtn_Click"/>
+                    <Button x:Name="MuteMiniBtn" Grid.Column="2" Content="🔇" Width="24" Height="22"
+                            Background="Transparent" Foreground="#38BDF8" BorderThickness="0" Cursor="Hand"
+                            ToolTip="Mute/Unmute Mini TV Audio" Click="MuteMiniBtn_Click"/>
 
                     <Slider x:Name="MiniVolumeSlider" Grid.Column="3" Minimum="0" Maximum="100" Value="50"
-                            VerticalAlignment="Center" Margin="2,0,6,0"
+                            VerticalAlignment="Center" Margin="2,0,4,0"
                             ValueChanged="MiniVolumeSlider_ValueChanged"/>
 
-                    <Button Grid.Column="4" Content="VLC" ToolTip="Force LibVLC Engine for Mini Stream"
-                            Height="24" Padding="6,0" Background="#1E293B" Foreground="#F97316"
-                            FontSize="10.5" FontWeight="Bold" BorderThickness="0"
-                            Click="ForceVlcMini_Click"/>
+                    <!-- Custom Smooth Resize Grip (Bottom-Right Corner) -->
+                    <Thumb x:Name="ResizeThumb" Grid.Column="4" Width="16" Height="16"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                           Cursor="SizeNWSE" DragDelta="ResizeThumb_DragDelta"
+                           ToolTip="Drag corner to resize Mini TV">
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Grid Background="Transparent">
+                                    <TextBlock Text="◢" Foreground="#475569" FontSize="11"
+                                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,1"/>
+                                </Grid>
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
                 </Grid>
             </Border>
         </Grid>
