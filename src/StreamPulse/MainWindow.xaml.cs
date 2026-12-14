@@ -49,6 +49,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // Move Floating HUD Grid into VideoView's Foreground Overlay Host so it renders ABOVE LibVLC HWND video!
+        if (HudOverlayRootGrid.Parent is Panel parentPanel)
+        {
+            parentPanel.Children.Remove(HudOverlayRootGrid);
+            MainPlayerEngine.OverlayHudContent = HudOverlayRootGrid;
+        }
+
         _state = _storage.LoadState();
         _playlists = new ObservableCollection<PlaylistSource>(_state.Playlists);
         _channels = new ObservableCollection<ChannelItem>(_state.Channels);
