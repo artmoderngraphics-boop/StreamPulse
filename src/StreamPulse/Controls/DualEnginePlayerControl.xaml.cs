@@ -49,6 +49,12 @@ public partial class DualEnginePlayerControl : UserControl
     public event EventHandler? SurfaceDoubleClicked;
     public event EventHandler? PlaybackStartedSuccessfully;
 
+    public object? OverlayHudContent
+    {
+        get => HudOverlayHost.Content;
+        set => HudOverlayHost.Content = value;
+    }
+
     public DualEnginePlayerControl()
     {
         InitializeComponent();
@@ -87,7 +93,9 @@ public partial class DualEnginePlayerControl : UserControl
     private void RootSurface_MouseDown(object sender, MouseButtonEventArgs e)
     {
         UserInteracted?.Invoke(this, EventArgs.Empty);
-        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
+        // Only toggle fullscreen when double-clicking the video background itself (not buttons/list items inside HUD)
+        if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2 &&
+            (ReferenceEquals(e.OriginalSource, sender) || e.OriginalSource is System.Windows.Controls.Grid))
         {
             SurfaceDoubleClicked?.Invoke(this, EventArgs.Empty);
         }

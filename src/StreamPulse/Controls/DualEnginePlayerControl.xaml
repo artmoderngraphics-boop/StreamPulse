@@ -20,10 +20,10 @@
                       BufferingStarted="NativePlayer_BufferingStarted"
                       BufferingEnded="NativePlayer_BufferingEnded" />
 
-        <!-- 2. LibVLC VideoView (Automatic Fallback & HLS/RTMP/TS Engine) -->
-        <!-- Transparent Grid inside VideoView.Content captures mouse enter/move/click ABOVE native HWND! -->
+        <!-- 2. LibVLC VideoView (100% Fixed Size — Zero Resize Lag!) -->
+        <!-- VideoView.Content is rendered in a transparent airspace layer ABOVE the video HWND! -->
         <vlc:VideoView x:Name="VlcVideoView" Visibility="Visible">
-            <Grid Background="#01000000"
+            <Grid Background="#01000000" ClipToBounds="True"
                   MouseMove="RootSurface_MouseActivity"
                   MouseEnter="RootSurface_MouseActivity"
                   MouseLeftButtonDown="RootSurface_MouseDown">
@@ -73,18 +73,21 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Buffering / Reconnecting / Engine Badge Top-Left -->
-                <StackPanel x:Name="TopBadgesPanel" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,12,0,0" IsHitTestVisible="False">
-                    <Border x:Name="EngineBadge" Background="#AA0F172A" BorderBrush="#334155" BorderThickness="1"
+                <!-- Buffering / Reconnecting / Engine Badge -->
+                <StackPanel x:Name="TopBadgesPanel" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="14,66,0,0" IsHitTestVisible="False">
+                    <Border x:Name="EngineBadge" Background="#CC0F172A" BorderBrush="#334155" BorderThickness="1"
                             CornerRadius="6" Padding="8,3" Visibility="Collapsed">
                         <TextBlock x:Name="EngineBadgeText" Text="LibVLC Engine" Foreground="#38BDF8" FontSize="10.5" FontWeight="SemiBold"/>
                     </Border>
 
-                    <Border x:Name="StatusBanner" Background="#CC7C2D12" BorderBrush="#F97316" BorderThickness="1"
+                    <Border x:Name="StatusBanner" Background="#DD7C2D12" BorderBrush="#F97316" BorderThickness="1"
                             CornerRadius="6" Padding="9,3" Margin="8,0,0,0" Visibility="Collapsed">
                         <TextBlock x:Name="StatusBannerText" Text="Connecting..." Foreground="#FFEDD5" FontSize="11" FontWeight="SemiBold"/>
                     </Border>
                 </StackPanel>
+
+                <!-- FLOATING HUD OVERLAY HOST (Top Bar, Right Channel Drawer & Bottom Controls float ON TOP of Video!) -->
+                <ContentPresenter x:Name="HudOverlayHost" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Grid>
         </vlc:VideoView>
     </Grid>

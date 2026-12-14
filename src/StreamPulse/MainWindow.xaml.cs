@@ -23,11 +23,9 @@ public partial class MainWindow : Window
     private readonly ScheduleService _scheduleService;
     private readonly DispatcherTimer _autoRefreshTimer;
 
-    // Smooth 60fps Cinema Auto-Hide & Drawer Slide Engine
+    // Pure GPU WPF Animation for zero-CPU, zero-resize Floating HUD Overlay!
     private readonly DispatcherTimer _autoHideIdleTimer;
-    private readonly DispatcherTimer _slideAnimTimer;
-    private double _panelSlideProgress = 1.0; // 1.0 = Fully Open, 0.0 = Fully Hidden
-    private double _panelSlideTarget = 1.0;
+    private bool _panelsCurrentlyShown = true;
     private bool _hasActivePlaybackForAutoHide;
     private Point _lastWindowMousePos;
 
@@ -81,14 +79,7 @@ public partial class MainWindow : Window
             RestartAutoHideCountdown(seconds: 2.6);
         };
 
-        // Smooth 60 FPS animation timer for sliding Right Channel Drawer + Top/Bottom Bars
-        _slideAnimTimer = new DispatcherTimer(DispatcherPriority.Render)
-        {
-            Interval = TimeSpan.FromMilliseconds(16)
-        };
-        _slideAnimTimer.Tick += SlideAnimTimer_Tick;
-
-        // Idle timer: hides panels after channel starts playing
+        // Idle timer: hides floating HUD panels after channel starts playing
         _autoHideIdleTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(3.0)
@@ -148,23 +139,75 @@ public partial class MainWindow : Window
         }
     }
 
-    // ==================== CINEMA AUTO-HIDE & SMOOTH SIDE-DRAWER SLIDE ====================
+    // ==================== ZERO-RESIZE FLOATING OVERLAY HUD ANIMATION ====================
     private void ShowMenusImmediately()
     {
-        _panelSlideTarget = 1.0;
-        if (!_slideAnimTimer.IsEnabled)
-            _slideAnimTimer.Start();
+        if (_panelsCurrentlyShown) return;
+        _panelsCurrentlyShown = true;
+        AnimateFloatingHud(show: true);
     }
 
     private void HideMenusSmoothly()
     {
+        if (!_panelsCurrentlyShown) return;
         if (KeepPanelsOpenBtn.IsChecked == true) return;
         if (GroupFilterCombo.IsDropDownOpen || SearchBox.IsKeyboardFocusWithin)
             return;
 
-        _panelSlideTarget = 0.0;
-        if (!_slideAnimTimer.IsEnabled)
-            _slideAnimTimer.Start();
+        _panelsCurrentlyShown = false;
+        AnimateFloatingHud(show: false);
+    }
+
+    private void AnimateFloatingHud(bool show)
+    {
+        var duration = new Duration(TimeSpan.FromMilliseconds(show ? 220 : 280));
+        var ease = new System.Windows.Media.Animation.CubicEase
+        {
+            EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut
+        };
+
+        if (show)
+        {
+            SidebarBorder.Visibility = Visibility.Visible;
+            TopToolbarBorder.Visibility = Visibility.Visible;
+            TransportBarBorder.Visibility = Visibility.Visible;
+            SidebarBorder.IsHitTestVisible = true;
+            TopToolbarBorder.IsHitTestVisible = true;
+            TransportBarBorder.IsHitTestVisible = true;
+        }
+        else
+        {
+            SidebarBorder.IsHitTestVisible = false;
+            TopToolbarBorder.IsHitTestVisible = false;
+            TransportBarBorder.IsHitTestVisible = false;
+        }
+
+        // Slide Right Channel Drawer purely on GPU (X: 0 <-> +360) — Main video NEVER resizes!
+        var drawerAnim = new System.Windows.Media.Animation.DoubleAnimation(show ? 0 : DrawerExpandedWidth + 15, duration) { EasingFunction = ease };
+        var topAnim = new System.Windows.Media.Animation.DoubleAnimation(show ? 0 : -(TopBarExpandedHeight + 10), duration) { EasingFunction = ease };
+        var bottomAnim = new System.Windows.Media.Animation.DoubleAnimation(show ? 0 : (BottomBarExpandedHeight + 10), duration) { EasingFunction = ease };
+        var fadeAnim = new System.Windows.Media.Animation.DoubleAnimation(show ? 1.0 : 0.0, duration) { EasingFunction = ease };
+
+        if (!show)
+        {
+            fadeAnim.Completed += (_, _) =>
+            {
+                if (!_panelsCurrentlyShown)
+                {
+                    SidebarBorder.Visibility = Visibility.Collapsed;
+                    TopToolbarBorder.Visibility = Visibility.Collapsed;
+                    TransportBarBorder.Visibility = Visibility.Collapsed;
+                }
+            };
+        }
+
+        RightDrawerSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, drawerAnim);
+        TopBarSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, topAnim);
+        BottomBarSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, bottomAnim);
+
+        SidebarBorder.BeginAnimation(OpacityProperty, fadeAnim);
+        TopToolbarBorder.BeginAnimation(OpacityProperty, fadeAnim);
+        TransportBarBorder.BeginAnimation(OpacityProperty, fadeAnim);
     }
 
     private void RevealMenusAndResetAutoHideTimer()
@@ -187,7 +230,6 @@ public partial class MainWindow : Window
         if (!_hasActivePlaybackForAutoHide || !MainPlayerEngine.IsPlaying)
             return;
 
-        // If user is currently hovering inside the right channel drawer or top/bottom bars, wait a bit more
         if (SidebarBorder.IsMouseOver || TopToolbarBorder.IsMouseOver || TransportBarBorder.IsMouseOver)
         {
             RestartAutoHideCountdown(seconds: 2.5);
@@ -195,41 +237,6 @@ public partial class MainWindow : Window
         }
 
         HideMenusSmoothly();
-    }
-
-    private void SlideAnimTimer_Tick(object? sender, EventArgs e)
-    {
-        double diff = _panelSlideTarget - _panelSlideProgress;
-        if (Math.Abs(diff) < 0.008)
-        {
-            _panelSlideProgress = _panelSlideTarget;
-            ApplySlideLayout(_panelSlideProgress);
-            _slideAnimTimer.Stop();
-            return;
-        }
-
-        // Smooth cubic ease interpolation
-        _panelSlideProgress += diff * 0.24;
-        ApplySlideLayout(_panelSlideProgress);
-    }
-
-    private void ApplySlideLayout(double p)
-    {
-        p = Math.Clamp(p, 0.0, 1.0);
-
-        // Right Channel Library smoothly slides into/out of the right edge while LibVLC resizes seamlessly!
-        RightDrawerColumn.Width = new GridLength(DrawerExpandedWidth * p);
-        SidebarBorder.Opacity = p;
-        SidebarBorder.Visibility = p <= 0.01 ? Visibility.Collapsed : Visibility.Visible;
-
-        // Top & Bottom bars smoothly retract vertically (even in Fullscreen, moving mouse brings them out!)
-        TopToolbarRow.Height = new GridLength(TopBarExpandedHeight * p);
-        TopToolbarBorder.Opacity = p;
-        TopToolbarBorder.Visibility = p <= 0.01 ? Visibility.Collapsed : Visibility.Visible;
-
-        TransportBarRow.Height = new GridLength(BottomBarExpandedHeight * p);
-        TransportBarBorder.Opacity = p;
-        TransportBarBorder.Visibility = p <= 0.01 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Window_MouseEnter(object sender, MouseEventArgs e)
@@ -909,7 +916,6 @@ public partial class MainWindow : Window
         _scheduleService.Stop();
         _autoRefreshTimer.Stop();
         _autoHideIdleTimer.Stop();
-        _slideAnimTimer.Stop();
         SaveAllState();
 
         MainPlayerEngine.Stop();
