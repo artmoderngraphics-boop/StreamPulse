@@ -1,0 +1,641 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#05080F"
+    android:keepScreenOn="true">
+
+    <!-- ==================== 1. FULLSCREEN FIXED MAIN STREAM STAGE (Zero Resize Lag!) ==================== -->
+    <FrameLayout
+        android:id="@+id/mainVideoStage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="false">
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/mainExoView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:use_controller="false" />
+
+        <org.videolan.libvlc.util.VLCVideoLayout
+            android:id="@+id/mainVlcLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Radio Animated Equalizer Overlay -->
+        <LinearLayout
+            android:id="@+id/radioStageOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#0B1120"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_primary_button"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="3dp"
+                android:text="LIVE INTERNET RADIO"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/radioTitleText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Radio Station"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/radioSubText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="18dp"
+                android:text="Streaming Live Audio..."
+                android:textColor="#38BDF8"
+                android:textSize="13sp" />
+
+            <com.asa.streampulse.ui.RadioEqualizerView
+                android:id="@+id/radioEqualizerView"
+                android:layout_width="260dp"
+                android:layout_height="76dp" />
+        </LinearLayout>
+
+        <!-- Idle / Firebase Sync Splash Overlay -->
+        <LinearLayout
+            android:id="@+id/idleOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#080D18"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <ImageView
+                android:layout_width="112dp"
+                android:layout_height="96dp"
+                android:contentDescription="ASA Logo"
+                android:scaleType="fitCenter"
+                android:src="@drawable/asa_brand_logo" />
+
+            <TextView
+                android:id="@+id/idleHeadlineText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="ASA StreamPulse TV &amp; Radio"
+                android:textColor="#F8FAFC"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/idleSubText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="Syncing central channel list from Firebase..."
+                android:textColor="#94A3B8"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- ==================== 1B. ALWAYS-ON PURE WHITE TRANSPARENT WATERMARK LOGO (Bottom-Left Corner!) ==================== -->
+    <ImageView
+        android:id="@+id/asaCornerWatermark"
+        android:layout_width="42dp"
+        android:layout_height="36dp"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="12dp"
+        android:alpha="0.34"
+        android:clickable="false"
+        android:contentDescription="ASA Watermark Logo"
+        android:elevation="6dp"
+        android:focusable="false"
+        android:scaleType="fitCenter"
+        android:src="@drawable/asa_watermark_white" />
+
+    <!-- ==================== 2. FLOATING DRAGGABLE MINI TV (PiP) OVERLAY (Zero White Strip!) ==================== -->
+    <LinearLayout
+        android:id="@+id/miniPipCard"
+        android:layout_width="250dp"
+        android:layout_height="168dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="62dp"
+        android:background="@drawable/bg_mini_pip"
+        android:elevation="14dp"
+        android:orientation="vertical"
+        android:padding="2dp"
+        android:visibility="gone">
+
+        <!-- Sleek Dark Mini Header (Draggable!) -->
+        <LinearLayout
+            android:id="@+id/miniHeaderDragBar"
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:background="#0F172A"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#0284C7"
+                android:paddingHorizontal="5dp"
+                android:paddingVertical="1dp"
+                android:text="MINI TV"
+                android:textColor="#FFFFFF"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/miniTitleText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Mini • MUTED"
+                android:textColor="#E2E8F0"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/miniMuteBtn"
+                android:layout_width="24dp"
+                android:layout_height="20dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="🔇"
+                android:textColor="#38BDF8"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/miniSwapBtn"
+                android:layout_width="24dp"
+                android:layout_height="20dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="⇄"
+                android:textColor="#38BDF8"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/miniSizeBtn"
+                android:layout_width="24dp"
+                android:layout_height="20dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="⤢"
+                android:textColor="#E2E8F0"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/miniCloseBtn"
+                android:layout_width="24dp"
+                android:layout_height="20dp"
+                android:background="#991B1B"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="✕"
+                android:textColor="#FFFFFF"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="#05080F">
+
+            <androidx.media3.ui.PlayerView
+                android:id="@+id/miniExoView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                app:use_controller="false" />
+
+            <org.videolan.libvlc.util.VLCVideoLayout
+                android:id="@+id/miniVlcLayout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- ==================== 3. FLOATING TOP BAR (ONLY Schedule, EPG, Mini TV & Locked Admin Settings!) ==================== -->
+    <LinearLayout
+        android:id="@+id/topHudBar"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_gravity="top"
+        android:background="#E60F172A"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp">
+
+        <ImageView
+            android:layout_width="36dp"
+            android:layout_height="32dp"
+            android:contentDescription="ASA Brand Logo"
+            android:scaleType="fitCenter"
+            android:src="@drawable/asa_brand_logo" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ASA StreamPulse TV &amp; Radio"
+                android:textColor="#F8FAFC"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/cloudSyncBadgeText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Firebase Cloud Sync Active"
+                android:textColor="#38BDF8"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Clean Top Actions (Regular users CANNOT add M3U/URLs anywhere here!) -->
+        <Button
+            android:id="@+id/btnRefreshCloud"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_tv_button"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="↻ Sync"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="11.5sp" />
+
+        <Button
+            android:id="@+id/btnOpenSchedule"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_tv_button"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="📅 Schedule"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="11.5sp" />
+
+        <Button
+            android:id="@+id/btnOpenEpg"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_tv_button"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="📖 EPG"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="11.5sp" />
+
+        <Button
+            android:id="@+id/btnToggleMiniTv"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_tv_button"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="⧉ Mini TV"
+            android:textAllCaps="false"
+            android:textColor="#E2E8F0"
+            android:textSize="11.5sp" />
+
+        <!-- Password-Protected Admin Settings Button -->
+        <Button
+            android:id="@+id/btnAdminSettings"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_primary_button"
+            android:minWidth="0dp"
+            android:paddingHorizontal="12dp"
+            android:text="🔒 Settings"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- ==================== 4. FLOATING RIGHT CHANNEL DRAWER (Slides OVER Video!) ==================== -->
+    <LinearLayout
+        android:id="@+id/rightChannelDrawer"
+        android:layout_width="310dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:layout_marginTop="52dp"
+        android:layout_marginBottom="56dp"
+        android:background="#EB111827"
+        android:elevation="10dp"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="CHANNEL LIBRARY"
+                android:textColor="#F8FAFC"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/channelCountBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 channels"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <!-- Search Input -->
+        <EditText
+            android:id="@+id/searchChannelsInput"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/bg_input_box"
+            android:hint="🔍 Search channels..."
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <!-- Category Tabs: All / TV / Radio / Favs -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="7dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/tabAllBtn"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_primary_button"
+                android:padding="0dp"
+                android:text="All"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/tabTvBtn"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tv_button"
+                android:padding="0dp"
+                android:text="📺 TV"
+                android:textAllCaps="false"
+                android:textColor="#E2E8F0"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/tabRadioBtn"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tv_button"
+                android:padding="0dp"
+                android:text="📻 Radio"
+                android:textAllCaps="false"
+                android:textColor="#E2E8F0"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/tabFavBtn"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tv_button"
+                android:padding="0dp"
+                android:text="★ Favs"
+                android:textAllCaps="false"
+                android:textColor="#E2E8F0"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Scrollable Category Chips (Local, Sports, Kids & Cartoon, Movies, News, Music, Religious, Radio, etc.) -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="6dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/categoryChipsContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Hidden legacy spinner kept for ID safety -->
+        <Spinner
+            android:id="@+id/groupSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:visibility="gone" />
+
+        <!-- Channel List (D-Pad + Touch Friendly) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/channelsRecyclerView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:clipToPadding="false" />
+    </LinearLayout>
+
+    <!-- ==================== 5. FLOATING BOTTOM TRANSPORT BAR ==================== -->
+    <LinearLayout
+        android:id="@+id/bottomTransportBar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom"
+        android:background="#E60F172A"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/nowPlayingTitleText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Ready to Stream"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/engineBadgeText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="#1E293B"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="1dp"
+                    android:text="Exo + VLC"
+                    android:textColor="#38BDF8"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/nowPlayingStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Tap screen or press OK on TV Remote to show/hide channels"
+                android:textColor="#94A3B8"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnPrevCh"
+            android:layout_width="38dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_tv_button"
+            android:padding="0dp"
+            android:text="⏮"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnPauseCh"
+            android:layout_width="68dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_tv_button"
+            android:padding="0dp"
+            android:text="⏸ Pause"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnNextCh"
+            android:layout_width="38dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_tv_button"
+            android:padding="0dp"
+            android:text="⏭"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnSwapMainMini"
+            android:layout_width="64dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_tv_button"
+            android:padding="0dp"
+            android:text="⇄ Swap"
+            android:textAllCaps="false"
+            android:textColor="#38BDF8"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnForceVlc"
+            android:layout_width="60dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_tv_button"
+            android:padding="0dp"
+            android:text="⚡ VLC"
+            android:textAllCaps="false"
+            android:textColor="#F97316"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnMuteMain"
+            android:layout_width="38dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/bg_tv_button"
+            android:padding="0dp"
+            android:text="🔊"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnSystemPip"
+            android:layout_width="62dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_primary_button"
+            android:padding="0dp"
+            android:text="🗗 PiP"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</FrameLayout>
